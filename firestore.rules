@@ -9,7 +9,6 @@ service cloud.firestore {
     function isAdmin() {
       return signedIn() && (
         (request.auth.token.email != null && request.auth.token.email.lower() == 'admin@shop.com') ||
-        (request.auth.token.email != null && request.auth.token.email.lower().matches('.*admin.*')) ||
         request.auth.token.admin == true
       );
     }

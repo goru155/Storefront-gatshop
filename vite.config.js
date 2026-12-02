@@ -12,9 +12,7 @@ function adminFolderPlugin(clientEnv) {
   function syncEnvFile() {
     const envFilePath = path.resolve(__dirname, 'public', 'env.js');
     const envContent = `// Auto-generated from .env - do not edit manually or commit to version control\nwindow.__ENV__ = ${JSON.stringify(clientEnv, null, 2)};\n`;
-    try {
-      fs.writeFileSync(envFilePath, envContent, 'utf-8');
-    } catch (_) {}
+    fs.writeFileSync(envFilePath, envContent, 'utf-8');
   }
 
   // Ensure public/env.js is in sync with .env
@@ -123,8 +121,53 @@ function adminFolderPlugin(clientEnv) {
 }
 
 export default defineConfig(({ mode }) => {
+  if (['deploy-preview', 'branch-deploy'].includes(process.env.CONTEXT)) {
+    throw new Error('Netlify deploy previews and branch deploys are disabled for this project.');
+  }
+
   const env = loadEnv(mode, process.cwd(), '');
+  const appEnvironment =
+    env.VITE_APP_ENV ||
+    (mode === 'production' ? 'production' : mode === 'test' ? 'test' : 'development');
+  const expectedProjectIds = {
+    development: 'shop-dash-1cb86',
+    test: 'shop-dash-1cb86',
+    production: 'shopportal-f6630',
+  };
+  const expectedProjectId = expectedProjectIds[appEnvironment];
+  if (appEnvironment === 'disabled') {
+    throw new Error('Netlify deploy previews and branch deploys are disabled for this project.');
+  }
+  if (!expectedProjectId) {
+    throw new Error(
+      `Invalid VITE_APP_ENV "${appEnvironment}". Use development, test, or production.`
+    );
+  }
+
+  if (env.VITE_FIREBASE_PROJECT_ID !== expectedProjectId) {
+    throw new Error(
+      `Firebase project mismatch for ${appEnvironment}: expected "${expectedProjectId}", received "${env.VITE_FIREBASE_PROJECT_ID || '<missing>'}".`
+    );
+  }
+
+  const requiredFirebaseKeys = [
+    'VITE_FIREBASE_API_KEY',
+    'VITE_FIREBASE_AUTH_DOMAIN',
+    'VITE_FIREBASE_STORAGE_BUCKET',
+    'VITE_FIREBASE_MESSAGING_SENDER_ID',
+    'VITE_FIREBASE_APP_ID',
+  ];
+  const missingFirebaseKeys = requiredFirebaseKeys.filter(
+    (key) => !env[key] || !env[key].trim()
+  );
+  if (missingFirebaseKeys.length > 0) {
+    throw new Error(
+      `Missing Firebase configuration for ${appEnvironment}: ${missingFirebaseKeys.join(', ')}.`
+    );
+  }
+
   const clientEnv = {
+    VITE_APP_ENV: appEnvironment,
     VITE_FIREBASE_API_KEY: env.VITE_FIREBASE_API_KEY || '',
     VITE_FIREBASE_AUTH_DOMAIN: env.VITE_FIREBASE_AUTH_DOMAIN || '',
     VITE_FIREBASE_PROJECT_ID: env.VITE_FIREBASE_PROJECT_ID || '',

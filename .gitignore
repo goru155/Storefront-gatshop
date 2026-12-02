@@ -10,8 +10,9 @@ dist-ssr/
 
 # Environment variables & secrets
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+!.env.production.example
 public/env.js
 
 # Logs

@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "default": "shop-dash-1cb86",
+    "test": "shop-dash-1cb86",
+    "production": "shopportal-f6630"
+  }
+}
