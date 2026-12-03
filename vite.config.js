@@ -12,6 +12,7 @@ function adminFolderPlugin(clientEnv) {
   function syncEnvFile() {
     const envFilePath = path.resolve(__dirname, 'public', 'env.js');
     const envContent = `// Auto-generated from .env - do not edit manually or commit to version control\nwindow.__ENV__ = ${JSON.stringify(clientEnv, null, 2)};\n`;
+    fs.mkdirSync(path.dirname(envFilePath), { recursive: true });
     fs.writeFileSync(envFilePath, envContent, 'utf-8');
   }
 
