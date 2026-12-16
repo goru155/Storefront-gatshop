@@ -299,7 +299,7 @@ export function CartProvider({ children }) {
   // Update Item Quantity
   const updateQuantity = (productId, delta) => {
     const currentProduct = products.find(p => p.id === productId);
-    const availableStock = currentProduct ? getAvailableProductStock(currentProduct.id) : 10;
+    const availableStock = currentProduct ? getAvailableProductStock(currentProduct.id) : 0;
 
     setCart(prev => {
       return prev.map(item => {
@@ -373,79 +373,132 @@ export function CartProvider({ children }) {
       const pageWidth = doc.internal.pageSize.getWidth();
       const pageHeight = doc.internal.pageSize.getHeight();
       const margin = 15;
-      let y = 20;
 
-      doc.setFillColor(43, 104, 126);
-      doc.rect(0, 0, pageWidth, 30, 'F');
+      const drawHeaderAndFooter = () => {
+        // Primary (#152932) top header bar + Accent (#e8a020) bottom trim
+        doc.setFillColor(21, 41, 50);
+        doc.rect(0, 0, pageWidth, 32, 'F');
+        doc.setFillColor(232, 160, 32);
+        doc.rect(0, 32, pageWidth, 2, 'F');
 
-      doc.setTextColor(255, 255, 255);
-      doc.setFontSize(20);
-      doc.text('INVOICE', margin, 20);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(255, 255, 255);
+        doc.setFontSize(20);
+        doc.text('INVOICE', margin, 21);
+
+        doc.setFontSize(13);
+        doc.setTextColor(232, 160, 32);
+        doc.text('GTraders', pageWidth - margin, 14, { align: 'right' });
+
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(255, 255, 255);
+        doc.setFontSize(9.5);
+        doc.text('Fresh Groceries & Fast Delivery', pageWidth - margin, 20, { align: 'right' });
+        doc.text(`Order #${orderData.orderId}`, pageWidth - margin, 26, { align: 'right' });
+
+        // Primary (#152932) footer bar
+        doc.setFillColor(21, 41, 50);
+        doc.rect(0, pageHeight - 16, pageWidth, 16, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10);
+        doc.text('Thank you for shopping with GTraders!', pageWidth / 2, pageHeight - 6.5, { align: 'center' });
+      };
+
+      const drawTableHeader = (yPos) => {
+        doc.setFillColor(245, 245, 245);
+        doc.rect(margin, yPos - 5, pageWidth - (margin * 2), 9, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(21, 41, 50);
+        doc.setFontSize(10);
+        doc.text('Item', margin + 2, yPos + 1);
+        doc.text('Qty', 120, yPos + 1);
+        doc.text('Rate', 145, yPos + 1);
+        doc.text('Amount', 170, yPos + 1);
+        doc.setFont('helvetica', 'normal');
+      };
+
+      drawHeaderAndFooter();
+
+      let y = 44;
+      doc.setTextColor(21, 41, 50);
+      doc.setFont('helvetica', 'normal');
       doc.setFontSize(11);
-      doc.text('Fresh Basket', pageWidth - margin, 15, { align: 'right' });
-      doc.text('Groceries & Delivery', pageWidth - margin, 21, { align: 'right' });
-      doc.text(`Order #${orderData.orderId}`, pageWidth - margin, 27, { align: 'right' });
-
-      doc.setTextColor(0, 0, 0);
-      doc.setFontSize(11);
-      y = 42;
       doc.text(`Bill To: ${orderData.customer?.name || 'Customer'}`, margin, y);
       y += 7;
-      doc.text(`Phone: ${orderData.customer?.contact || 'N/A'}`, margin, y);
+      doc.text(`Contact: ${orderData.customer?.contact || 'N/A'}`, margin, y);
       y += 7;
-      doc.text(`Address: ${String(orderData.customer?.deliveryAddress || 'N/A')}`, margin, y);
-      y += 7;
+      const addressLines = doc.splitTextToSize(
+        `Address: ${String(orderData.customer?.deliveryAddress || 'N/A')}`,
+        pageWidth - (margin * 2)
+      );
+      doc.text(addressLines, margin, y);
+      y += addressLines.length * 6 + 1;
       doc.text(`Date: ${new Date(orderData.timestamp || orderData.createdAt || Date.now()).toLocaleString()}`, margin, y);
-      y += 16;
+      y += 13;
 
-      doc.setFillColor(232, 240, 248);
-      doc.rect(margin, y - 4, pageWidth - (margin * 2), 9, 'F');
-      doc.setTextColor(15, 23, 42);
-      doc.text('Item', margin + 2, y + 1);
-      doc.text('Qty', 120, y + 1);
-      doc.text('Rate', 145, y + 1);
-      doc.text('Amount', 170, y + 1);
-      y += 12;
+      drawTableHeader(y);
+      y += 11;
 
       (orderData.items || []).forEach((item) => {
-        if (y > 240) {
+        if (y > pageHeight - 40) {
           doc.addPage();
-          y = 22;
+          drawHeaderAndFooter();
+          y = 44;
+          drawTableHeader(y);
+          y += 11;
         }
 
         const unitPrice = Number(item.unitPrice || 0);
         const lineTotal = Number(item.itemTotal || (unitPrice * (item.quantity || 0)) || 0);
 
-        doc.setTextColor(15, 23, 42);
+        doc.setTextColor(21, 41, 50);
         doc.setFontSize(10);
-        doc.text(String(item.name || 'Product').slice(0, 35), margin, y);
-        doc.text(String(item.quantity || 0), 122, y);
+        doc.text(String(item.name || 'Product').slice(0, 38), margin + 2, y);
+        doc.text(String(item.quantity || 0), 120, y);
         doc.text(`₹${unitPrice.toFixed(2)}`, 145, y);
         doc.text(`₹${lineTotal.toFixed(2)}`, 170, y);
         y += 8;
       });
 
-      y += 8;
+      if (y > pageHeight - 58) {
+        doc.addPage();
+        drawHeaderAndFooter();
+        y = 44;
+      }
+
+      y += 6;
+      doc.setDrawColor(21, 41, 50);
       doc.line(margin, y, pageWidth - margin, y);
       y += 10;
 
+      doc.setTextColor(21, 41, 50);
+      doc.setFont('helvetica', 'normal');
       doc.setFontSize(11);
       doc.text('Subtotal', 120, y);
       doc.text(`₹${Number(orderData.pricing?.subtotal || 0).toFixed(2)}`, 170, y);
-      y += 8;
-      doc.text('Tax', 120, y);
+      y += 7;
+      if (Number(orderData.pricing?.discount || 0) > 0) {
+        doc.text('Discount', 120, y);
+        doc.text(`-₹${Number(orderData.pricing.discount).toFixed(2)}`, 170, y);
+        y += 7;
+      }
+      doc.text('Tax (5%)', 120, y);
       doc.text(`₹${Number(orderData.pricing?.tax || 0).toFixed(2)}`, 170, y);
+      y += 7;
+      const deliveryFee = Number(orderData.pricing?.deliveryFee || 0);
+      doc.text('Delivery', 120, y);
+      doc.text(deliveryFee > 0 ? `₹${deliveryFee.toFixed(2)}` : 'FREE', 170, y);
       y += 10;
+
+      doc.setFillColor(245, 245, 245);
+      doc.rect(116, y - 6, pageWidth - margin - 116, 10, 'F');
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(13);
-      doc.text('Total', 120, y);
-      doc.text(`₹${Number(orderData.pricing?.grandTotal || 0).toFixed(2)}`, 170, y);
-
-      doc.setFillColor(43, 104, 126);
-      doc.rect(0, pageHeight - 16, pageWidth, 16, 'F');
-      doc.setTextColor(255, 255, 255);
-      doc.setFontSize(10);
-      doc.text('Thank you for shopping with Fresh Basket!', pageWidth / 2, pageHeight - 7, { align: 'center' });
+      doc.setTextColor(21, 41, 50);
+      doc.text('Total', 120, y + 1);
+      doc.setTextColor(232, 160, 32);
+      doc.text(`₹${Number(orderData.pricing?.grandTotal || 0).toFixed(2)}`, 170, y + 1);
 
       doc.save(`${orderData.orderId}_bill.pdf`);
     } catch (err) {
@@ -591,6 +644,7 @@ export function CartProvider({ children }) {
     <CartContext.Provider value={{
       products,
       adminCategories,
+      isDbConnected,
       cart,
       addToCart,
       updateQuantity,

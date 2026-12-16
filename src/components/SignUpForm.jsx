@@ -29,7 +29,7 @@ export default function SignUpForm({ onSignUpSuccess }) {
   return (
     <div className="modal-card" style={{ width: '100%', maxWidth: '420px', margin: '0 auto' }}>
       <div className="modal-header">
-        <div className="modal-icon-badge">🛒</div>
+        <div className="modal-icon-badge">✨</div>
         <h3 className="modal-title">Create Account</h3>
         <p className="modal-subtitle">Enter your details to sign up and start shopping.</p>
       </div>

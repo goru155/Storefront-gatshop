@@ -5,6 +5,7 @@ export default function LoginModal({
   isOpen,
   onClose,
   onSwitchToSignUp,
+  onForgotPassword,
   onLoginSuccess,
   showToast,
   auth,
@@ -114,7 +115,27 @@ export default function LoginModal({
             />
           </div>
           <div className="form-group">
-            <label className="form-label" htmlFor="user-login-password">Password</label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
+              <label className="form-label" htmlFor="user-login-password" style={{ marginBottom: 0 }}>Password</label>
+              {onForgotPassword && (
+                <button
+                  type="button"
+                  onClick={() => onForgotPassword(email.trim())}
+                  disabled={isLoading}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--accent-honey)',
+                    fontSize: '0.82rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                >
+                  Forgot Password?
+                </button>
+              )}
+            </div>
             <input
               id="user-login-password"
               type="password"
@@ -137,16 +158,18 @@ export default function LoginModal({
               {isLoading ? 'Signing In...' : 'Log In →'}
             </button>
           </div>
-          <div style={{ marginTop: '1.25rem', textAlign: 'center', fontSize: '0.86rem', color: 'var(--text-muted)' }}>
-            Don't have an account?{' '}
-            <button
-              type="button"
-              onClick={onSwitchToSignUp}
-              style={{ background: 'none', border: 'none', color: 'var(--accent-honey)', fontWeight: 700, cursor: 'pointer', padding: 0 }}
-            >
-              Sign Up
-            </button>
-          </div>
+          {onSwitchToSignUp && (
+            <div style={{ marginTop: '1.25rem', textAlign: 'center', fontSize: '0.86rem', color: 'var(--text-muted)' }}>
+              Don't have an account?{' '}
+              <button
+                type="button"
+                onClick={onSwitchToSignUp}
+                style={{ background: 'none', border: 'none', color: 'var(--accent-honey)', fontWeight: 700, cursor: 'pointer', padding: 0 }}
+              >
+                Sign Up
+              </button>
+            </div>
+          )}
         </form>
       </div>
     </div>

@@ -3,6 +3,9 @@ import { Link } from 'react-router-dom';
 import { onAuthStateChanged } from 'firebase/auth';
 import { collection, onSnapshot, query, where, orderBy, updateDoc, setDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '../firebase/config';
+import { useCart } from '../context/CartContext';
+import LoginModal from '../components/LoginModal';
+import ForgotPasswordModal from '../components/ForgotPasswordModal';
 import { DEFAULT_SHOP_LOCATION, DEFAULT_DELIVERY_RADIUS_KM } from '../config/geoConfig';
 import { geocodeAddress, reverseGeocodeCoords } from '../utils/mapboxGeocode';
 import { getDistanceKm } from '../utils/geofence';
@@ -22,7 +25,7 @@ const statusStyles = {
   new: { background: '#e0f2fe', color: '#075985' },
   confirmed: { background: '#dcfce7', color: '#166534' },
   preparing: { background: '#fef3c7', color: '#92400e' },
-  out_for_delivery: { background: '#ede9fe', color: '#5b21b6' },
+  out_for_delivery: { background: '#fef5e7', color: '#152932' },
   delivered: { background: '#dcfce7', color: '#166534' },
   cancelled: { background: '#fee2e2', color: '#991b1b' },
 };
@@ -50,9 +53,13 @@ const formatDate = (value) => {
 };
 
 export default function OrdersPage() {
+  const { showToast } = useCart();
   const [orders, setOrders] = useState([]);
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [isForgotPasswordModalOpen, setIsForgotPasswordModalOpen] = useState(false);
+  const [forgotPasswordEmail, setForgotPasswordEmail] = useState('');
   const [isAuthReady, setIsAuthReady] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [ordersError, setOrdersError] = useState('');
@@ -349,28 +356,90 @@ export default function OrdersPage() {
   // Not signed in
   if (!currentUser) {
     return (
-      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#f8fafc', color: '#0f172a', padding: '2rem' }}>
-        <div style={{ maxWidth: '420px', textAlign: 'center', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '2.5rem 2rem', boxShadow: '0 12px 30px rgba(15,23,42,0.06)' }}>
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#ffffff', color: '#152932', padding: '2rem' }}>
+        <div style={{ maxWidth: '420px', textAlign: 'center', background: '#f5f5f5', border: '1px solid #e2e8ec', borderRadius: '16px', padding: '2.5rem 2rem', boxShadow: '0 12px 30px rgba(21,41,50,0.08)' }}>
           <div style={{ fontSize: '2.5rem', marginBottom: '0.8rem' }}>📦</div>
-          <h1 style={{ margin: '0 0 0.5rem' }}>My Orders</h1>
-          <p style={{ color: '#64748b', marginBottom: '1.5rem', lineHeight: 1.5 }}>
+          <h1 style={{ margin: '0 0 0.5rem', color: '#152932' }}>My Orders</h1>
+          <p style={{ color: '#5e6f79', marginBottom: '1.5rem', lineHeight: 1.5 }}>
             Please sign in to view your orders and track their delivery status.
           </p>
-          <Link
-            to="/"
-            style={{
-              background: '#6b3fa0',
-              color: '#fff',
-              padding: '0.75rem 1.5rem',
-              borderRadius: '10px',
-              fontWeight: 700,
-              textDecoration: 'none',
-              display: 'inline-block'
-            }}
-          >
-            Go to Storefront & Log In
-          </Link>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', alignItems: 'center' }}>
+            <button
+              type="button"
+              onClick={() => {
+                setIsForgotPasswordModalOpen(false);
+                setIsLoginModalOpen(true);
+              }}
+              style={{
+                background: '#152932',
+                color: '#fff',
+                padding: '0.75rem 1.5rem',
+                borderRadius: '10px',
+                fontWeight: 700,
+                border: 'none',
+                cursor: 'pointer',
+                width: '100%',
+                fontSize: '0.95rem',
+              }}
+            >
+              Log In to View Orders
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsLoginModalOpen(false);
+                setIsForgotPasswordModalOpen(true);
+              }}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: '#e8a020',
+                fontWeight: 700,
+                cursor: 'pointer',
+                fontSize: '0.88rem',
+                padding: '0.25rem',
+              }}
+            >
+              Forgot Password?
+            </button>
+            <Link
+              to="/"
+              style={{
+                color: '#152932',
+                fontWeight: 600,
+                textDecoration: 'none',
+                fontSize: '0.88rem',
+              }}
+            >
+              ← Back to GTraders
+            </Link>
+          </div>
         </div>
+
+        <LoginModal
+          isOpen={isLoginModalOpen}
+          onClose={() => setIsLoginModalOpen(false)}
+          onSwitchToSignUp={null}
+          onForgotPassword={(typedEmail) => {
+            setForgotPasswordEmail(typedEmail || '');
+            setIsLoginModalOpen(false);
+            setIsForgotPasswordModalOpen(true);
+          }}
+          showToast={showToast}
+          auth={auth}
+        />
+
+        <ForgotPasswordModal
+          isOpen={isForgotPasswordModalOpen}
+          onClose={() => setIsForgotPasswordModalOpen(false)}
+          onBackToLogin={() => {
+            setIsForgotPasswordModalOpen(false);
+            setIsLoginModalOpen(true);
+          }}
+          auth={auth}
+          showToast={showToast}
+          initialEmail={forgotPasswordEmail}
+        />
       </div>
     );
   }
@@ -378,32 +447,32 @@ export default function OrdersPage() {
   // Error loading orders
   if (ordersError) {
     return (
-      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#f8fafc', color: '#0f172a', padding: '2rem' }}>
-        <div style={{ maxWidth: '440px', textAlign: 'center', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '2.5rem 2rem', boxShadow: '0 12px 30px rgba(15,23,42,0.06)' }}>
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#ffffff', color: '#152932', padding: '2rem' }}>
+        <div style={{ maxWidth: '440px', textAlign: 'center', background: '#f5f5f5', border: '1px solid #e2e8ec', borderRadius: '16px', padding: '2.5rem 2rem', boxShadow: '0 12px 30px rgba(21,41,50,0.08)' }}>
           <div style={{ fontSize: '2.5rem', marginBottom: '0.8rem' }}>⚠️</div>
           <h1>Orders</h1>
           <p style={{ color: '#ef4444', marginBottom: '1.5rem' }}>
             Unable to load orders ({ordersError}).
           </p>
-          <Link to="/" style={{ color: '#6b3fa0', fontWeight: 700, textDecoration: 'none' }}>Back to storefront</Link>
+          <Link to="/" style={{ color: '#152932', fontWeight: 700, textDecoration: 'none' }}>← Back to GTraders</Link>
         </div>
       </div>
     );
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#f8fafc', color: '#0f172a', padding: '2rem 1.5rem 3rem' }}>
+    <div style={{ minHeight: '100vh', background: '#ffffff', color: '#152932', padding: '2rem 1.5rem 3rem' }}>
       <div style={{ maxWidth: '1400px', margin: '0 auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', gap: '1rem', flexWrap: 'wrap' }}>
           <div>
-            <div style={{ fontSize: '0.78rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: '#64748b', fontWeight: 700 }}>
-              {isAdmin ? 'Admin Portal' : 'Customer Account'}
+            <div style={{ fontSize: '0.78rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: '#5e6f79', fontWeight: 700 }}>
+              {isAdmin ? 'GTraders Admin Portal' : 'GTraders Customer Account'}
             </div>
             <h1 style={{ margin: '0.35rem 0 0', fontSize: '2.2rem' }}>
               {isAdmin ? 'Orders Management' : 'My Orders'}
             </h1>
-            <p style={{ margin: '0.3rem 0 0', color: '#64748b', fontSize: '0.9rem' }}>
-              Signed in as <strong>{currentUser.email}</strong> {isAdmin && <span style={{ color: '#6b3fa0', fontWeight: 700 }}>(Admin)</span>}
+            <p style={{ margin: '0.3rem 0 0', color: '#5e6f79', fontSize: '0.9rem' }}>
+              Signed in as <strong>{currentUser.email}</strong> {isAdmin && <span style={{ color: '#e8a020', fontWeight: 700 }}>(Admin)</span>}
             </p>
           </div>
 
@@ -416,7 +485,7 @@ export default function OrdersPage() {
                   setIsLocationModalOpen(true);
                 }}
                 style={{
-                  background: '#6b3fa0',
+                  background: '#152932',
                   color: '#fff',
                   border: 'none',
                   borderRadius: '12px',
@@ -426,7 +495,7 @@ export default function OrdersPage() {
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '0.5rem',
-                  boxShadow: '0 4px 14px rgba(107, 63, 160, 0.25)'
+                  boxShadow: '0 4px 14px rgba(21, 41, 50, 0.22)'
                 }}
               >
                 <span>📍</span>
@@ -437,9 +506,9 @@ export default function OrdersPage() {
             <Link
               to="/"
               style={{
-                background: '#fff',
-                color: '#0f172a',
-                border: '1px solid #cbd5e1',
+                background: '#f5f5f5',
+                color: '#152932',
+                border: '1px solid #e2e8ec',
                 borderRadius: '12px',
                 padding: '0.8rem 1.1rem',
                 fontWeight: 700,
@@ -447,24 +516,24 @@ export default function OrdersPage() {
                 display: 'inline-block'
               }}
             >
-              ← Back to Storefront
+              ← Back to GTraders
             </Link>
           </div>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1.1fr 1.6fr', gap: '1.25rem' }}>
           {/* Order Queue */}
-          <div style={{ background: '#fff', borderRadius: '18px', border: '1px solid #e2e8f0', overflow: 'hidden', boxShadow: '0 10px 22px rgba(15,23,42,0.04)' }}>
-            <div style={{ padding: '1rem 1rem 0.5rem', borderBottom: '1px solid #eef2f7', fontWeight: 700, fontSize: '1rem' }}>
+          <div style={{ background: '#f5f5f5', borderRadius: '18px', border: '1px solid #e2e8ec', overflow: 'hidden', boxShadow: '0 10px 22px rgba(21,41,50,0.04)' }}>
+            <div style={{ padding: '1rem 1rem 0.5rem', borderBottom: '1px solid #e2e8ec', fontWeight: 700, fontSize: '1rem' }}>
               {isAdmin ? `All Orders (${orders.length})` : `Your Order History (${orders.length})`}
             </div>
 
             <div style={{ maxHeight: '750px', overflowY: 'auto' }}>
               {orders.length === 0 ? (
-                <div style={{ padding: '2.5rem 1rem', textAlign: 'center', color: '#64748b' }}>
+                <div style={{ padding: '2.5rem 1rem', textAlign: 'center', color: '#5e6f79' }}>
                   {isAdmin
                     ? 'No orders in the database yet.'
-                    : 'You have not placed any orders yet. Browse our storefront to place an order!'}
+                    : 'You have not placed any orders yet. Browse GTraders to place an order!'}
                 </div>
               ) : (
                 orders.map(order => (
@@ -474,12 +543,12 @@ export default function OrdersPage() {
                     style={{
                       width: '100%',
                       textAlign: 'left',
-                      background: order.orderId === selectedOrderId ? '#f8fafc' : '#fff',
+                      background: order.orderId === selectedOrderId ? '#ffffff' : '#f5f5f5',
                       border: 'none',
-                      borderBottom: '1px solid #f1f5f9',
+                      borderBottom: '1px solid #e2e8ec',
                       padding: '1rem',
                       cursor: 'pointer',
-                      borderLeft: order.orderId === selectedOrderId ? '4px solid #6b3fa0' : '4px solid transparent'
+                      borderLeft: order.orderId === selectedOrderId ? '4px solid #e8a020' : '4px solid transparent'
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -512,7 +581,7 @@ export default function OrdersPage() {
           </div>
 
           {/* Order Details */}
-          <div style={{ background: '#fff', borderRadius: '18px', border: '1px solid #e2e8f0', padding: '1.25rem', boxShadow: '0 10px 22px rgba(15,23,42,0.04)' }}>
+          <div style={{ background: '#f5f5f5', borderRadius: '18px', border: '1px solid #e2e8ec', padding: '1.25rem', boxShadow: '0 10px 22px rgba(21,41,50,0.04)' }}>
             {selectedOrder ? (
               <>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.8rem', marginBottom: '1.2rem', flexWrap: 'wrap' }}>
@@ -694,8 +763,8 @@ export default function OrdersPage() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.2rem' }}>
               <div>
-                <div style={{ fontSize: '0.78rem', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#6b3fa0', fontWeight: 800 }}>
-                  Admin Configuration
+                <div style={{ fontSize: '0.78rem', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#e8a020', fontWeight: 800 }}>
+                  GTraders Admin Configuration
                 </div>
                 <h2 style={{ margin: '0.2rem 0 0', fontSize: '1.45rem' }}>📍 Shop Location & Boundary</h2>
               </div>
@@ -901,15 +970,15 @@ export default function OrdersPage() {
                   type="submit"
                   disabled={isSavingLocation}
                   style={{
-                    background: '#6b3fa0',
-                    color: '#fff',
+                    background: '#e8a020',
+                    color: '#152932',
                     border: 'none',
                     borderRadius: '10px',
                     padding: '0.7rem 1.4rem',
                     fontWeight: 700,
                     cursor: isSavingLocation ? 'not-allowed' : 'pointer',
                     opacity: isSavingLocation ? 0.7 : 1,
-                    boxShadow: '0 4px 12px rgba(107, 63, 160, 0.3)'
+                    boxShadow: '0 4px 12px rgba(232, 160, 32, 0.3)'
                   }}
                 >
                   {isSavingLocation ? 'Saving...' : '💾 Save Settings'}

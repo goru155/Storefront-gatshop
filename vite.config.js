@@ -70,7 +70,8 @@ function adminFolderPlugin(clientEnv) {
               '.png': 'image/png',
               '.jpg': 'image/jpeg',
               '.jpeg': 'image/jpeg',
-              '.svg': 'image/svg+xml'
+              '.svg': 'image/svg+xml',
+              '.ico': 'image/x-icon'
             };
             res.setHeader('Content-Type', mimeTypes[ext] || 'application/octet-stream');
             if (ext === '.js' && (relativePath === 'app.js' || filePath.endsWith('app.js'))) {

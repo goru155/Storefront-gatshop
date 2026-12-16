@@ -12,6 +12,7 @@ import { getCategoryIcon } from './firebase/config';
 import OrdersPage from './pages/OrdersPage';
 import LoginModal from './components/LoginModal';
 import SignUpModal from './components/SignUpModal';
+import ForgotPasswordModal from './components/ForgotPasswordModal';
 import ProfileModal from './components/ProfileModal';
 import AddressForm from './components/AddressForm';
 import { getCurrentPosition, isWithinDeliveryArea, DELIVERY_RADIUS_KM } from './utils/geofence';
@@ -31,6 +32,7 @@ const StorefrontPage = () => {
   const {
     products,
     adminCategories,
+    isDbConnected,
     cart,
     addToCart,
     updateQuantity,
@@ -84,12 +86,14 @@ const StorefrontPage = () => {
       }
     });
 
-    // Also collect from adminCategories if any
-    (adminCategories || []).forEach(c => {
-      if (c) {
-        categorySet.add(c.toLowerCase().trim());
-      }
-    });
+    // Only include adminCategories when at least one product is visible
+    if (products.length > 0) {
+      (adminCategories || []).forEach(c => {
+        if (c) {
+          categorySet.add(c.toLowerCase().trim());
+        }
+      });
+    }
 
     const categoriesList = Array.from(categorySet).map(catKey => ({
       id: catKey,
@@ -205,6 +209,9 @@ const StorefrontPage = () => {
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [isSignUpModalOpen, setIsSignUpModalOpen] = useState(false);
+  const [isForgotPasswordModalOpen, setIsForgotPasswordModalOpen] = useState(false);
+  const [forgotPasswordEmail, setForgotPasswordEmail] = useState('');
+  const [forgotPasswordOrigin, setForgotPasswordOrigin] = useState('login');
   const explicitSignOutRef = useRef(false);
   const customerSyncRequestRef = useRef(0);
 
@@ -346,6 +353,7 @@ const StorefrontPage = () => {
     setIsOtpModalOpen(false);
     setIsProfileModalOpen(false);
     setIsSignUpModalOpen(false);
+    setIsForgotPasswordModalOpen(false);
     setIsLoginModalOpen(true);
   };
 
@@ -357,6 +365,7 @@ const StorefrontPage = () => {
     setIsOtpModalOpen(false);
     setIsProfileModalOpen(false);
     setIsLoginModalOpen(false);
+    setIsForgotPasswordModalOpen(false);
     setIsSignUpModalOpen(true);
   };
 
@@ -364,11 +373,33 @@ const StorefrontPage = () => {
     setIsSignUpModalOpen(false);
   };
 
+  const handleOpenForgotPasswordModal = (prefillEmail = '', origin = 'login') => {
+    setForgotPasswordEmail(prefillEmail || customerForm.email || '');
+    setForgotPasswordOrigin(origin);
+    setIsOtpModalOpen(false);
+    setIsProfileModalOpen(false);
+    setIsLoginModalOpen(false);
+    setIsSignUpModalOpen(false);
+    setIsForgotPasswordModalOpen(true);
+  };
+
+  const handleBackFromForgotPassword = () => {
+    setIsForgotPasswordModalOpen(false);
+    if (forgotPasswordOrigin === 'checkout') {
+      setIsOtpModalOpen(true);
+    } else if (forgotPasswordOrigin === 'signup') {
+      setIsSignUpModalOpen(true);
+    } else {
+      setIsLoginModalOpen(true);
+    }
+  };
+
   const handleProfileButtonClick = () => {
     if (hasActiveProfile) {
       setIsOtpModalOpen(false);
       setIsLoginModalOpen(false);
       setIsSignUpModalOpen(false);
+      setIsForgotPasswordModalOpen(false);
       setIsProfileModalOpen(true);
       return;
     }
@@ -769,9 +800,8 @@ const StorefrontPage = () => {
       <header className="navbar-wrapper">
         <nav className="navbar">
           <div className="nav-brand" style={{ cursor: 'pointer' }} onClick={() => { setSelectedCategory('all'); setSearchQuery(''); }}>
-            <div className="brand-icon">🛒</div>
             <div className="brand-name">
-              Store<span>front</span>
+              G<span>Traders</span>
             </div>
           </div>
 
@@ -1134,14 +1164,25 @@ const StorefrontPage = () => {
 
           {filteredProducts.length === 0 && (
             <div style={{ textAlign: 'center', padding: '4rem 1rem', color: 'var(--text-muted)' }}>
-              <h3>No products found matching your search.</h3>
-              <button
-                className="btn-hero-cta"
-                style={{ marginTop: '1rem' }}
-                onClick={() => { setSelectedCategory('all'); setSearchQuery(''); }}
-              >
-                Clear Search &amp; Filters
-              </button>
+              {isDbConnected && products.length === 0 ? (
+                <>
+                  <h3>No products are currently available.</h3>
+                  <p style={{ marginTop: '0.5rem' }}>
+                    Please check back soon — store inventory is temporarily hidden.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h3>No products found matching your search.</h3>
+                  <button
+                    className="btn-hero-cta"
+                    style={{ marginTop: '1rem' }}
+                    onClick={() => { setSelectedCategory('all'); setSearchQuery(''); }}
+                  >
+                    Clear Search &amp; Filters
+                  </button>
+                </>
+              )}
             </div>
           )}
         </section>
@@ -1155,7 +1196,10 @@ const StorefrontPage = () => {
           <div className="cart-drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <div className="drawer-title">
-                <span>🛒</span> Your Cart ({totalCartCount})
+                <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                </svg>
+                <span>Your Cart ({totalCartCount})</span>
               </div>
               <button className="btn-close-drawer" onClick={() => setIsCartOpen(false)}>✕</button>
             </div>
@@ -1319,7 +1363,24 @@ const StorefrontPage = () => {
 
                 {!auth.currentUser && (
                   <div className="form-group">
-                    <label className="form-label">Password</label>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
+                      <label className="form-label" style={{ marginBottom: 0 }}>Password</label>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenForgotPasswordModal(customerForm.email, 'checkout')}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: 'var(--accent-honey)',
+                          fontSize: '0.82rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          padding: 0,
+                        }}
+                      >
+                        Forgot Password?
+                      </button>
+                    </div>
                     <input
                       type="password"
                       required
@@ -1455,6 +1516,7 @@ const StorefrontPage = () => {
           setIsLoginModalOpen(false);
           setIsSignUpModalOpen(true);
         }}
+        onForgotPassword={(typedEmail) => handleOpenForgotPasswordModal(typedEmail, 'login')}
         showToast={showToast}
         auth={auth}
         initialEmail={customerForm.email}
@@ -1470,7 +1532,27 @@ const StorefrontPage = () => {
           setIsSignUpModalOpen(false);
           setIsLoginModalOpen(true);
         }}
+        onForgotPassword={(typedEmail) => handleOpenForgotPasswordModal(typedEmail, 'signup')}
         onSignUpSuccess={handleSignUpSubmit}
+      />
+
+      {/* ===================================================================
+          Customer Forgot Password Modal
+          =================================================================== */}
+      <ForgotPasswordModal
+        isOpen={isForgotPasswordModalOpen}
+        onClose={() => setIsForgotPasswordModalOpen(false)}
+        onBackToLogin={handleBackFromForgotPassword}
+        backLabel={
+          forgotPasswordOrigin === 'checkout'
+            ? '← Back to Checkout'
+            : forgotPasswordOrigin === 'signup'
+              ? '← Back to Sign Up'
+              : '← Back to Log In'
+        }
+        auth={auth}
+        showToast={showToast}
+        initialEmail={forgotPasswordEmail}
       />
 
       {/* ===================================================================
@@ -1490,7 +1572,7 @@ const StorefrontPage = () => {
           =================================================================== */}
       <footer id="footer" className="site-footer" style={{ padding: '2rem 1.5rem', textAlign: 'center' }}>
         <div style={{ maxWidth: '1280px', margin: '0 auto', fontSize: '0.85rem', color: '#94a3b8' }}>
-          <p>© 2026 Storefront. All rights reserved.</p>
+          <p>© 2026 GTraders. All rights reserved.</p>
         </div>
       </footer>
     </div>

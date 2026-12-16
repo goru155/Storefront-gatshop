@@ -5,6 +5,7 @@ export default function SignUpModal({
   isOpen,
   onClose,
   onSwitchToLogin,
+  onForgotPassword,
   onSignUpSuccess,
 }) {
   const { showToast } = useCart();
@@ -88,9 +89,35 @@ export default function SignUpModal({
           </div>
 
           <div className="form-group">
-            <label className="form-label" htmlFor="signup-password">
-              Password
-            </label>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: '0.45rem',
+              }}
+            >
+              <label className="form-label" htmlFor="signup-password" style={{ marginBottom: 0 }}>
+                Password
+              </label>
+              {onForgotPassword && (
+                <button
+                  type="button"
+                  onClick={() => onForgotPassword(email.trim())}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--accent-honey)',
+                    fontSize: '0.82rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                >
+                  Forgot Password?
+                </button>
+              )}
+            </div>
             <input
               id="signup-password"
               type="password"
