@@ -78,19 +78,37 @@ export default function SignUpModal({
         </div>
 
         <form onSubmit={handleSubmit} noValidate>
-          <div className="form-group">
-            <label className="form-label" htmlFor="signup-name">
-              Full Name
-            </label>
-            <input
-              id="signup-name"
-              type="text"
-              required
-              className="form-input"
-              placeholder="e.g. John Doe"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
+          <div className="form-row-2col">
+            <div className="form-group">
+              <label className="form-label" htmlFor="signup-name">
+                Full Name
+              </label>
+              <input
+                id="signup-name"
+                type="text"
+                required
+                className="form-input"
+                placeholder="e.g. John Doe"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="signup-phone">
+                Phone Number
+              </label>
+              <input
+                id="signup-phone"
+                type="tel"
+                required
+                inputMode="tel"
+                className="form-input"
+                placeholder="e.g. 9876543210"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+            </div>
           </div>
 
           <div className="form-group">
@@ -105,22 +123,6 @@ export default function SignUpModal({
               placeholder="e.g. john@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="signup-phone">
-              Phone Number
-            </label>
-            <input
-              id="signup-phone"
-              type="tel"
-              required
-              inputMode="tel"
-              className="form-input"
-              placeholder="e.g. 9876543210"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
             />
           </div>
 

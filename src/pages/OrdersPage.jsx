@@ -528,22 +528,22 @@ export default function OrdersPage() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#ffffff', color: '#152932', padding: '2rem 1.5rem 3rem' }}>
-      <div style={{ maxWidth: '1400px', margin: '0 auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', gap: '1rem', flexWrap: 'wrap' }}>
+    <div className="orders-page-shell">
+      <div className="orders-page-inner">
+        <div className="orders-header">
           <div>
-            <div style={{ fontSize: '0.78rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: '#5e6f79', fontWeight: 700 }}>
+            <div style={{ fontSize: '0.75rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: '#5e6f79', fontWeight: 700 }}>
               {isAdmin ? 'GTraders Admin Portal' : 'GTraders Customer Account'}
             </div>
-            <h1 style={{ margin: '0.35rem 0 0', fontSize: '2.2rem' }}>
+            <h1 style={{ margin: '0.2rem 0 0', fontSize: 'clamp(1.45rem, 3vw, 2rem)' }}>
               {isAdmin ? 'Orders Management' : 'My Orders'}
             </h1>
-            <p style={{ margin: '0.3rem 0 0', color: '#5e6f79', fontSize: '0.9rem' }}>
+            <p style={{ margin: '0.2rem 0 0', color: '#5e6f79', fontSize: '0.85rem', wordBreak: 'break-word' }}>
               Signed in as <strong>{currentUser.email}</strong> {isAdmin && <span style={{ color: '#e8a020', fontWeight: 700 }}>(Admin)</span>}
             </p>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <div className="orders-header-actions">
             {isAdmin && (
               <div
                 style={{ position: 'relative', display: 'inline-flex' }}
@@ -704,14 +704,14 @@ export default function OrdersPage() {
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1.1fr 1.6fr', gap: '1.25rem' }}>
+        <div className="orders-layout-grid">
           {/* Order Queue */}
-          <div style={{ background: '#f5f5f5', borderRadius: '18px', border: '1px solid #e2e8ec', overflow: 'hidden', boxShadow: '0 10px 22px rgba(21,41,50,0.04)' }}>
-            <div style={{ padding: '1rem 1rem 0.5rem', borderBottom: '1px solid #e2e8ec', fontWeight: 700, fontSize: '1rem' }}>
+          <div className="orders-panel" style={{ background: '#f5f5f5', borderRadius: '18px', border: '1px solid #e2e8ec', overflow: 'hidden', boxShadow: '0 10px 22px rgba(21,41,50,0.04)' }}>
+            <div style={{ padding: '0.9rem 1rem 0.65rem', borderBottom: '1px solid #e2e8ec', fontWeight: 700, fontSize: '0.98rem' }}>
               {isAdmin ? `All Orders (${orders.length})` : `Your Order History (${orders.length})`}
             </div>
 
-            <div style={{ maxHeight: '750px', overflowY: 'auto' }}>
+            <div className="orders-panel-scroll">
               {orders.length === 0 ? (
                 <div style={{ padding: '2.5rem 1rem', textAlign: 'center', color: '#5e6f79' }}>
                   {isAdmin
@@ -764,7 +764,7 @@ export default function OrdersPage() {
           </div>
 
           {/* Order Details */}
-          <div style={{ background: '#f5f5f5', borderRadius: '18px', border: '1px solid #e2e8ec', padding: '1.25rem', boxShadow: '0 10px 22px rgba(21,41,50,0.04)' }}>
+          <div className="orders-panel orders-panel-scroll" style={{ background: '#f5f5f5', borderRadius: '18px', border: '1px solid #e2e8ec', padding: '1.15rem', boxShadow: '0 10px 22px rgba(21,41,50,0.04)' }}>
             {selectedOrder ? (
               <>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.8rem', marginBottom: '1.2rem', flexWrap: 'wrap' }}>

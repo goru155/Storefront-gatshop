@@ -95,7 +95,7 @@ const StorefrontPage = () => {
     document.body.style.overflow = 'hidden';
     const failsafeTimer = window.setTimeout(() => {
       handleIntroComplete();
-    }, 12000);
+    }, 5500);
 
     return () => {
       document.body.style.overflow = prevOverflow;
@@ -960,6 +960,15 @@ const StorefrontPage = () => {
           </div>
 
           <div className="nav-actions">
+            <NavLink
+              to="/orders"
+              className={({ isActive }) => `mobile-orders-link ${isActive ? 'active' : ''}`}
+              title="My Orders"
+              aria-label="My Orders"
+            >
+              Orders
+            </NavLink>
+
             <button
               className="mobile-search-button"
               type="button"
@@ -1001,7 +1010,7 @@ const StorefrontPage = () => {
                 {`Hi, ${currentUserName.split(' ')[0]}`}
               </button>
             ) : (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              <div className="nav-auth-group">
                 <button
                   type="button"
                   className="btn-auth-outline"
@@ -1432,8 +1441,8 @@ const StorefrontPage = () => {
         <div className="modal-overlay" onClick={handleCloseOtpModal}>
           <div id="otp-recaptcha-container"></div>
           <div
-            className="modal-card"
-            style={{ maxWidth: '500px', width: '92%', maxHeight: '90vh', overflowY: 'auto' }}
+            className="modal-card modal-card-checkout"
+            style={{ maxWidth: '520px', width: '100%' }}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Step 1: Customer Details & Delivery Address */}
@@ -1447,32 +1456,34 @@ const StorefrontPage = () => {
                   </p>
                 </div>
 
-                <div className="form-group">
-                  <label className="form-label">Full Name</label>
-                  <input
-                    type="text"
-                    required
-                    className="form-input"
-                    placeholder="Enter your name"
-                    value={customerForm.name}
-                    onChange={(e) => setCustomerForm({ ...customerForm, name: e.target.value })}
-                  />
-                </div>
+                <div className="form-row-2col">
+                  <div className="form-group">
+                    <label className="form-label">Full Name</label>
+                    <input
+                      type="text"
+                      required
+                      className="form-input"
+                      placeholder="Enter your name"
+                      value={customerForm.name}
+                      onChange={(e) => setCustomerForm({ ...customerForm, name: e.target.value })}
+                    />
+                  </div>
 
-                <div className="form-group">
-                  <label className="form-label">Email Address</label>
-                  <input
-                    type="email"
-                    required
-                    className="form-input"
-                    placeholder="Enter your email address"
-                    value={customerForm.email}
-                    onChange={(e) => setCustomerForm(prev => ({
-                      ...prev,
-                      email: e.target.value,
-                      contact: (!prev.contact || prev.contact.includes('@')) ? e.target.value : prev.contact
-                    }))}
-                  />
+                  <div className="form-group">
+                    <label className="form-label">Email Address</label>
+                    <input
+                      type="email"
+                      required
+                      className="form-input"
+                      placeholder="Enter your email address"
+                      value={customerForm.email}
+                      onChange={(e) => setCustomerForm(prev => ({
+                        ...prev,
+                        email: e.target.value,
+                        contact: (!prev.contact || prev.contact.includes('@')) ? e.target.value : prev.contact
+                      }))}
+                    />
+                  </div>
                 </div>
 
                 {!auth.currentUser && (

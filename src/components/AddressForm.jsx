@@ -315,7 +315,7 @@ export default function AddressForm({
   };
 
   return (
-    <div className="address-form-wrapper" style={{ marginBottom: '1rem' }}>
+    <div className="address-form-wrapper" style={{ marginBottom: '0.6rem' }}>
       {/* 20-minute location lock banner */}
       {isLocked && (
         <div
@@ -451,12 +451,12 @@ export default function AddressForm({
       </div>
 
       {/* Map Preview */}
-      <div style={{ marginBottom: '0.65rem' }}>
+      <div style={{ marginBottom: '0.5rem' }}>
         <div
           style={{
             fontSize: '0.74rem',
             color: 'var(--text-muted, #64748b)',
-            marginBottom: '0.35rem',
+            marginBottom: '0.25rem',
           }}
         >
           {isLocked
@@ -466,7 +466,7 @@ export default function AddressForm({
         <div
           ref={mapContainerRef}
           style={{
-            height: '160px',
+            height: 'clamp(105px, 16vh, 140px)',
             width: '100%',
             borderRadius: '8px',
             border: '1px solid var(--border-soft, #e2e8f0)',

@@ -17,10 +17,13 @@ const G_BAR_HEIGHT = 0.32 * G_OUTER_RADIUS;
 const G_BAR_TOP = 0.0;
 const G_BAR_BOTTOM = -G_BAR_HEIGHT;
 
-const HARD_TIMEOUT_MS = 12000;
-const FADE_START_S = 9.85;
-const FADE_DURATION_S = 0.45;
-const TOTAL_END_S = FADE_START_S + FADE_DURATION_S;
+const HARD_TIMEOUT_MS = 7000;
+const ANIM_DURATION_S = 5.0;
+const BASE_TIMELINE_S = 10.3;
+const TIME_SCALE = BASE_TIMELINE_S / ANIM_DURATION_S;
+const FADE_START_S = 4.65;
+const FADE_DURATION_S = 0.35;
+const TOTAL_END_S = ANIM_DURATION_S;
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -301,6 +304,10 @@ export default function IntroScreen({ onComplete }) {
       rimLight.position.set(-3.2, -1.5, 2.5);
       scene.add(rimLight);
 
+      // Root group scaled responsively so swarm, rings, and G fit every phone and desktop screen
+      const rootGroup = new THREE.Group();
+      scene.add(rootGroup);
+
       // InstancedMesh (~290 white & #e8a020 shopping cart icons)
       const cartGeom = createCartIconGeometry();
       const cartMat = new THREE.MeshBasicMaterial({
@@ -314,12 +321,12 @@ export default function IntroScreen({ onComplete }) {
 
       const instancedCarts = new THREE.InstancedMesh(cartGeom, cartMat, ICON_COUNT);
       instancedCarts.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      scene.add(instancedCarts);
+      rootGroup.add(instancedCarts);
 
       // Solid 3D G (white arc + orange crossbar)
       const gGroup = new THREE.Group();
       gGroup.visible = false;
-      scene.add(gGroup);
+      rootGroup.add(gGroup);
 
       const gArcGeom = createGArcGeometry();
       const gArcMat = new THREE.MeshStandardMaterial({
@@ -361,7 +368,7 @@ export default function IntroScreen({ onComplete }) {
         const mesh = new THREE.Mesh(ringGeom, ringMat);
         mesh.visible = false;
         mesh.position.z = 0.25;
-        scene.add(mesh);
+        rootGroup.add(mesh);
         return { mesh, mat: ringMat };
       };
 
@@ -389,9 +396,9 @@ export default function IntroScreen({ onComplete }) {
         const bunchY = Math.sin(bunchAngle) * bunchRadius;
         const bunchZ = lerp(-0.25, 0.25, rand());
 
-        // Burst target radially outward
+        // Burst target radially outward (kept compact inside screen bounds)
         const burstAngle = bunchAngle + lerp(-0.35, 0.35, rand());
-        const burstDist = lerp(1.9, 4.2, rand());
+        const burstDist = lerp(1.35, 2.75, rand());
         const burstX = Math.cos(burstAngle) * burstDist;
         const burstY = Math.sin(burstAngle) * burstDist;
         const burstZ = lerp(-1.2, 1.2, rand());
@@ -445,37 +452,35 @@ export default function IntroScreen({ onComplete }) {
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
 
-        // Start with comfortable distance, then zoom out if narrow mobile screen needs more horizontal room
-        const baseCamZ = 6.2;
-        const worldHeightAtBase = 2 * baseCamZ * Math.tan(fovRad / 2);
-        const basePxPerUnit = h / worldHeightAtBase;
-        const baseGPx = 2 * G_OUTER_RADIUS * basePxPerUnit;
-        const baseMetrics = measureTradersLayout(baseGPx);
-        const baseWordmarkWidth = baseGPx + baseMetrics.gap + baseMetrics.tradersWidth;
-
-        const maxAllowedWidth = w * 0.86;
-        const maxAllowedHeight = h * 0.42;
-        let fitRatio = 1;
-        if (baseWordmarkWidth > maxAllowedWidth) {
-          fitRatio = Math.min(fitRatio, maxAllowedWidth / baseWordmarkWidth);
-        }
-        if (baseGPx > maxAllowedHeight) {
-          fitRatio = Math.min(fitRatio, maxAllowedHeight / baseGPx);
-        }
-
-        const camZ = baseCamZ / Math.max(0.35, fitRatio);
+        const camZ = 7.5;
         camera.position.set(0, 0, camZ);
         camera.lookAt(0, 0, 0);
 
         const worldHeight = 2 * camZ * Math.tan(fovRad / 2);
         const pxPerUnit = h / worldHeight;
-        const gPx = 2 * G_OUTER_RADIUS * pxPerUnit;
+
+        // Measure reference wordmark ratio (G + gap + "Traders") at 100px G height
+        const refGPx = 100;
+        const refMetrics = measureTradersLayout(refGPx);
+        const totalWidthPerGPx = (refGPx + refMetrics.gap + refMetrics.tradersWidth) / refGPx;
+
+        // Fit full GTraders lockup within 84% of viewport width and 24% of viewport height
+        const maxGPxByWidth = (w * 0.84) / totalWidthPerGPx;
+        const maxGPxByHeight = h * 0.24;
+        const targetGPx = Math.max(28, Math.min(maxGPxByWidth, maxGPxByHeight, 145));
+
+        // Account for G diameter (2.0) + bevelSize (0.02 * 2 = 0.04)
+        const gVisualUnits = 2 * G_OUTER_RADIUS + 0.04;
+        const worldScale = targetGPx / (gVisualUnits * pxPerUnit);
+        rootGroup.scale.setScalar(worldScale);
+
+        const gPx = targetGPx;
         const metrics = measureTradersLayout(gPx);
         const totalWordmarkWidth = gPx + metrics.gap + metrics.tradersWidth;
 
         // Centre of G in pixels relative to viewport centre
         const gCenterOffsetPx = -totalWordmarkWidth / 2 + gPx / 2;
-        const gTargetWorldX = gCenterOffsetPx / pxPerUnit;
+        const gTargetWorldX = gCenterOffsetPx / (pxPerUnit * worldScale);
 
         // Traders left edge starts right after the G + gap
         const tradersLeftPx = w / 2 + gCenterOffsetPx + gPx / 2 + metrics.gap;
@@ -489,7 +494,7 @@ export default function IntroScreen({ onComplete }) {
           wordmarkLeftOffsetPx: tradersLeftPx,
           wordmarkTopPx: tradersTopPx,
           tradersWidthPx: metrics.tradersWidth + 16,
-          gScaleWorld: 1,
+          gScaleWorld: worldScale,
         };
 
         setTradersStyle({
@@ -503,6 +508,7 @@ export default function IntroScreen({ onComplete }) {
 
       updateResponsiveLayout();
       window.addEventListener('resize', updateResponsiveLayout);
+      window.visualViewport?.addEventListener('resize', updateResponsiveLayout);
       if (document.fonts && document.fonts.ready) {
         document.fonts.ready.then(() => {
           if (!cancelled) updateResponsiveLayout();
@@ -534,7 +540,8 @@ export default function IntroScreen({ onComplete }) {
       const animate = (now) => {
         if (cancelled || completed) return;
 
-        const elapsed = (now - startTime) / 1000;
+        const realElapsed = (now - startTime) / 1000;
+        const elapsed = realElapsed * TIME_SCALE;
 
         // 0 - 4.5s: Cart swarm animation
         if (elapsed < 4.55) {
@@ -652,10 +659,10 @@ export default function IntroScreen({ onComplete }) {
           }
         }
 
-        // Fade to shop (9.85 - 10.3s)
+        // Fade to shop (4.65 - 5.00s real time)
         if (overlayRef.current) {
-          if (elapsed >= FADE_START_S) {
-            const fadeT = clamp01((elapsed - FADE_START_S) / FADE_DURATION_S);
+          if (realElapsed >= FADE_START_S) {
+            const fadeT = clamp01((realElapsed - FADE_START_S) / FADE_DURATION_S);
             overlayRef.current.style.opacity = String(1 - fadeT);
           } else {
             overlayRef.current.style.opacity = '1';
@@ -664,7 +671,7 @@ export default function IntroScreen({ onComplete }) {
 
         renderer.render(scene, camera);
 
-        if (elapsed >= TOTAL_END_S) {
+        if (realElapsed >= TOTAL_END_S) {
           finishIntro();
           return;
         }
@@ -679,6 +686,7 @@ export default function IntroScreen({ onComplete }) {
         window.cancelAnimationFrame(rafId);
         window.clearTimeout(hardTimeoutId);
         window.removeEventListener('resize', updateResponsiveLayout);
+        window.visualViewport?.removeEventListener('resize', updateResponsiveLayout);
         renderer?.domElement?.removeEventListener('webglcontextlost', handleContextLost);
 
         for (const g of disposableGeometries) g.dispose();
@@ -755,7 +763,7 @@ export default function IntroScreen({ onComplete }) {
               fontFamily: "'Outfit', sans-serif",
               fontWeight: 700,
               fontSize: `${tradersStyle.fontSize}px`,
-              letterSpacing: '-0.025em',
+              letterSpacing: '0',
             }}
           >
             Traders
