@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback, Suspense, lazy } from 'react';
 import { Routes, Route, Link, NavLink } from 'react-router-dom';
 import { collection, getDocs, query, where, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { createUserWithEmailAndPassword, sendEmailVerification, signInWithEmailAndPassword } from 'firebase/auth';
@@ -19,6 +19,55 @@ import { getCurrentPosition, isWithinDeliveryArea, DELIVERY_RADIUS_KM } from './
 import { reverseGeocodeCoords, geocodeAddress, updateCustomerLocation } from './utils/mapboxGeocode';
 
 const CUSTOMER_DRAFT_STORAGE_KEY = 'shop_storefront_customer_draft';
+const INTRO_SEEN_STORAGE_KEY = 'gtraders_intro_seen';
+
+const LazyIntroScreen = lazy(() => import('./components/IntroScreen'));
+
+class IntroErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch() {
+    this.props.onError?.();
+  }
+
+  render() {
+    if (this.state.hasError) return null;
+    return this.props.children;
+  }
+}
+
+const shouldShowIntroOnMount = () => {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return false;
+    }
+    const probeKey = '__gtraders_intro_probe__';
+    window.localStorage.setItem(probeKey, '1');
+    window.localStorage.removeItem(probeKey);
+    if (window.localStorage.getItem(INTRO_SEEN_STORAGE_KEY)) {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+
+  try {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return false;
+    }
+  } catch {
+    // Ignore matchMedia errors
+  }
+
+  return true;
+};
 
 const readCustomerDraft = () => {
   try {
@@ -29,6 +78,31 @@ const readCustomerDraft = () => {
 };
 
 const StorefrontPage = () => {
+  const [showIntro, setShowIntro] = useState(shouldShowIntroOnMount);
+
+  const handleIntroComplete = useCallback(() => {
+    try {
+      window.localStorage.setItem(INTRO_SEEN_STORAGE_KEY, '1');
+    } catch {
+      // Ignore storage write error and still reveal the shop
+    }
+    setShowIntro(false);
+  }, []);
+
+  useEffect(() => {
+    if (!showIntro) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const failsafeTimer = window.setTimeout(() => {
+      handleIntroComplete();
+    }, 12000);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.clearTimeout(failsafeTimer);
+    };
+  }, [showIntro, handleIntroComplete]);
+
   const {
     products,
     adminCategories,
@@ -273,9 +347,11 @@ const StorefrontPage = () => {
       const matchedData = match.data() || {};
       const resolvedName = normalizeCustomerName(matchedData.name, targetEmail);
 
+      const resolvedContact = matchedData.phone || matchedData.contact || '';
       setCustomerForm(prev => {
-        if (prev.name === resolvedName && prev.email === targetEmail) return prev;
-        return { ...prev, name: resolvedName, email: targetEmail };
+        const nextContact = resolvedContact || prev.contact;
+        if (prev.name === resolvedName && prev.email === targetEmail && prev.contact === nextContact) return prev;
+        return { ...prev, name: resolvedName, email: targetEmail, contact: nextContact };
       });
 
       setVerifiedCustomer(prev => ({
@@ -283,7 +359,7 @@ const StorefrontPage = () => {
         id: match.id,
         name: resolvedName,
         email: targetEmail,
-        contact: matchedData.contact || prev?.contact || targetEmail,
+        contact: resolvedContact || prev?.contact || targetEmail,
         address: matchedData.address || prev?.address || ''
       }));
 
@@ -407,8 +483,8 @@ const StorefrontPage = () => {
     handleOpenSignUpModal();
   };
 
-  // Handle customer registration from SignUpModal (Name, Email, Password only - no delivery address)
-  const handleSignUpSubmit = async ({ name, email, password }) => {
+  // Handle customer registration from SignUpModal (Name, Email, Phone, Password - no delivery address)
+  const handleSignUpSubmit = async ({ name, email, phone, password }) => {
     try {
       let userCredential;
       try {
@@ -425,13 +501,23 @@ const StorefrontPage = () => {
       const user = userCredential.user;
       await sendEmailVerification(user);
 
+      const resolvedContact = phone || email;
+
       // Save customer details into local state & draft (no address on signup)
       setCustomerForm(prev => ({
         ...prev,
         name,
         email,
-        contact: email,
+        contact: resolvedContact,
         password: '',
+      }));
+
+      setVerifiedCustomer(prev => ({
+        ...(prev || {}),
+        name,
+        email,
+        contact: resolvedContact,
+        address: prev?.address || ''
       }));
 
       // Persist customer record in Firestore (/customers/{uid}) without delivery address
@@ -440,7 +526,8 @@ const StorefrontPage = () => {
         await setDoc(customerDocRef, {
           name,
           email,
-          contact: email,
+          phone: phone || '',
+          contact: resolvedContact,
           updatedAt: serverTimestamp()
         }, { merge: true });
       } catch (saveErr) {
@@ -470,6 +557,11 @@ const StorefrontPage = () => {
       setVerifiedCustomer(null);
       sessionStorage.removeItem('shop_storefront_customer');
       localStorage.removeItem(CUSTOMER_DRAFT_STORAGE_KEY);
+      try {
+        localStorage.removeItem(INTRO_SEEN_STORAGE_KEY);
+      } catch {
+        // Ignore storage removal errors on logout
+      }
       setCustomerForm({ name: '', email: '', contact: '', password: '', address: '' });
       setIsProfileModalOpen(false);
       showToast('Signed out successfully.', 'success');
@@ -793,7 +885,25 @@ const StorefrontPage = () => {
   };
 
   return (
-    <div className="app-container">
+    <>
+      {showIntro && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            backgroundColor: '#152932',
+          }}
+        >
+          <IntroErrorBoundary onError={handleIntroComplete}>
+            <Suspense fallback={null}>
+              <LazyIntroScreen onComplete={handleIntroComplete} />
+            </Suspense>
+          </IntroErrorBoundary>
+        </div>
+      )}
+
+      <div className="app-container">
       {/* ===================================================================
           Top Navigation Bar
           =================================================================== */}
@@ -1357,7 +1467,11 @@ const StorefrontPage = () => {
                     className="form-input"
                     placeholder="Enter your email address"
                     value={customerForm.email}
-                    onChange={(e) => setCustomerForm({ ...customerForm, email: e.target.value, contact: e.target.value })}
+                    onChange={(e) => setCustomerForm(prev => ({
+                      ...prev,
+                      email: e.target.value,
+                      contact: (!prev.contact || prev.contact.includes('@')) ? e.target.value : prev.contact
+                    }))}
                   />
                 </div>
 
@@ -1576,6 +1690,7 @@ const StorefrontPage = () => {
         </div>
       </footer>
     </div>
+    </>
   );
 };
 

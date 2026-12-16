@@ -71,7 +71,10 @@ function adminFolderPlugin(clientEnv) {
               '.jpg': 'image/jpeg',
               '.jpeg': 'image/jpeg',
               '.svg': 'image/svg+xml',
-              '.ico': 'image/x-icon'
+              '.ico': 'image/x-icon',
+              '.wav': 'audio/wav',
+              '.mp3': 'audio/mpeg',
+              '.ogg': 'audio/ogg'
             };
             res.setHeader('Content-Type', mimeTypes[ext] || 'application/octet-stream');
             if (ext === '.js' && (relativePath === 'app.js' || filePath.endsWith('app.js'))) {

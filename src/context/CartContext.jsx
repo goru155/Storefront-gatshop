@@ -548,10 +548,13 @@ export function CartProvider({ children }) {
       const emailValue = String(customerData.email || '').trim();
       const digitsOnly = String(contactValue || '').replace(/\D/g, '');
       const isTenDigitPhone = /^\d{10}$/.test(digitsOnly);
+      const isPrefixedPhone = digitsOnly.length >= 10 && digitsOnly.length <= 15 && !contactValue.includes('@');
 
       const normalizedContact = isTenDigitPhone
         ? `+91${digitsOnly}`
-        : (emailValue || contactValue || '');
+        : isPrefixedPhone
+          ? contactValue
+          : (emailValue || contactValue || '');
 
       const resolvedCustomerEmail = String(auth.currentUser?.email || customerData.email || '').trim();
 

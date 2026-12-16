@@ -11,6 +11,7 @@ export default function SignUpModal({
   const { showToast } = useCart();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
 
   // Reset form when modal opens
@@ -18,24 +19,43 @@ export default function SignUpModal({
     if (isOpen) {
       setName('');
       setEmail('');
+      setPhone('');
       setPassword('');
     }
   }, [isOpen]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim() || !password) {
-      showToast('Please fill in name, email, and password.', 'warning');
+    if (!name.trim() || !email.trim() || !phone.trim() || !password) {
+      showToast('Please fill in name, email, phone number, and password.', 'warning');
       return;
     }
+
+    const rawPhone = phone.trim();
+    const digitsOnly = rawPhone.replace(/\D/g, '');
+    const tenDigit =
+      digitsOnly.length === 10
+        ? digitsOnly
+        : digitsOnly.length === 12 && digitsOnly.startsWith('91')
+          ? digitsOnly.slice(2)
+          : '';
+
+    if (!tenDigit && (digitsOnly.length < 10 || digitsOnly.length > 15)) {
+      showToast('Please enter a valid 10-digit phone number.', 'warning');
+      return;
+    }
+
     if (password.length < 6) {
       showToast('Password must be at least 6 characters.', 'warning');
       return;
     }
 
+    const normalizedPhone = tenDigit ? `+91${tenDigit}` : rawPhone;
+
     onSignUpSuccess({
       name: name.trim(),
       email: email.trim(),
+      phone: normalizedPhone,
       password,
     });
   };
@@ -85,6 +105,22 @@ export default function SignUpModal({
               placeholder="e.g. john@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+            />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label" htmlFor="signup-phone">
+              Phone Number
+            </label>
+            <input
+              id="signup-phone"
+              type="tel"
+              required
+              inputMode="tel"
+              className="form-input"
+              placeholder="e.g. 9876543210"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
             />
           </div>
 

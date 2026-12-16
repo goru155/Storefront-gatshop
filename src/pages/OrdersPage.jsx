@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { onAuthStateChanged } from 'firebase/auth';
 import { collection, onSnapshot, query, where, orderBy, updateDoc, setDoc, doc, serverTimestamp } from 'firebase/firestore';
@@ -66,6 +66,18 @@ export default function OrdersPage() {
 
   // Admin Shop Location & Boundary Setup state
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
+  const [isNotifSidebarOpen, setIsNotifSidebarOpen] = useState(false);
+  const [isNotifHovered, setIsNotifHovered] = useState(false);
+  const [isNotifMuted, setIsNotifMuted] = useState(() => {
+    try {
+      return localStorage.getItem('gtraders_admin_notif_muted') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const knownPendingIdsRef = useRef(new Set());
+  const hasInitNotifRef = useRef(false);
+  const notifAudioRef = useRef(null);
   const [shopSettings, setShopSettings] = useState({
     lat: DEFAULT_SHOP_LOCATION.lat,
     lng: DEFAULT_SHOP_LOCATION.lng,
@@ -165,6 +177,61 @@ export default function OrdersPage() {
     () => orders.find(order => order.orderId === selectedOrderId) || null,
     [orders, selectedOrderId]
   );
+
+  const pendingNotifOrders = useMemo(
+    () =>
+      orders.filter(o => {
+        const s = String(o.orderStatus || '').trim().toLowerCase();
+        return !s || s === 'new' || s === 'pending';
+      }),
+    [orders]
+  );
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    try {
+      notifAudioRef.current = new Audio('/mixkit-positive-notification-951.wav');
+      notifAudioRef.current.preload = 'auto';
+    } catch {
+      notifAudioRef.current = null;
+    }
+  }, [isAdmin]);
+
+  const playAdminNotifSound = (force = false) => {
+    if ((!force && isNotifMuted) || !notifAudioRef.current) return;
+    try {
+      notifAudioRef.current.currentTime = 0;
+      const p = notifAudioRef.current.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {
+      // Ignore autoplay restriction errors
+    }
+  };
+
+  useEffect(() => {
+    if (!isAdmin) {
+      knownPendingIdsRef.current = new Set();
+      hasInitNotifRef.current = false;
+      return;
+    }
+
+    const nextIds = new Set(pendingNotifOrders.map(o => String(o.orderId || o.id || '')).filter(Boolean));
+    let hasNew = false;
+    if (hasInitNotifRef.current) {
+      for (const id of nextIds) {
+        if (!knownPendingIdsRef.current.has(id)) {
+          hasNew = true;
+          break;
+        }
+      }
+    }
+    knownPendingIdsRef.current = nextIds;
+    hasInitNotifRef.current = true;
+
+    if (hasNew) {
+      playAdminNotifSound(false);
+    }
+  }, [isAdmin, pendingNotifOrders]);
 
   const handleStatusChange = async (orderId, nextStatus) => {
     if (!isAdmin) return;
@@ -477,6 +544,122 @@ export default function OrdersPage() {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+            {isAdmin && (
+              <div
+                style={{ position: 'relative', display: 'inline-flex' }}
+                onMouseEnter={() => setIsNotifHovered(true)}
+                onMouseLeave={() => setIsNotifHovered(false)}
+              >
+                <button
+                  type="button"
+                  aria-label="Order notifications"
+                  onClick={() => {
+                    setIsNotifHovered(false);
+                    setIsNotifSidebarOpen(prev => !prev);
+                  }}
+                  style={{
+                    position: 'relative',
+                    width: '44px',
+                    height: '44px',
+                    borderRadius: '999px',
+                    background: '#152932',
+                    color: '#ffffff',
+                    border: 'none',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    boxShadow: '0 4px 12px rgba(21, 41, 50, 0.2)',
+                  }}
+                >
+                  <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                  </svg>
+                  {pendingNotifOrders.length > 0 && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: '-4px',
+                        right: '-4px',
+                        minWidth: '20px',
+                        height: '20px',
+                        padding: '0 5px',
+                        borderRadius: '999px',
+                        background: '#e8a020',
+                        color: '#152932',
+                        border: '2px solid #ffffff',
+                        fontSize: '11px',
+                        fontWeight: 800,
+                        lineHeight: '16px',
+                        textAlign: 'center',
+                      }}
+                    >
+                      {pendingNotifOrders.length > 99 ? '99+' : pendingNotifOrders.length}
+                    </span>
+                  )}
+                </button>
+
+                {isNotifHovered && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: 'calc(100% + 8px)',
+                      right: 0,
+                      width: '320px',
+                      background: '#ffffff',
+                      border: '1px solid #e2e8ec',
+                      borderTop: '3px solid #e8a020',
+                      borderRadius: '12px',
+                      boxShadow: '0 14px 34px rgba(21,41,50,0.18)',
+                      zIndex: 90,
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <div style={{ padding: '10px 14px', background: '#f5f5f5', borderBottom: '1px solid #e2e8ec', fontWeight: 700, fontSize: '0.85rem', display: 'flex', justifyContent: 'space-between' }}>
+                      <span>Pending Orders</span>
+                      <span style={{ color: '#e8a020' }}>{pendingNotifOrders.length}</span>
+                    </div>
+                    <div style={{ maxHeight: '260px', overflowY: 'auto' }}>
+                      {pendingNotifOrders.length === 0 ? (
+                        <div style={{ padding: '14px', textAlign: 'center', fontSize: '0.82rem', color: '#64748b' }}>
+                          No pending orders right now.
+                        </div>
+                      ) : (
+                        pendingNotifOrders.slice(0, 6).map(o => {
+                          const qty = (o.items || []).reduce((s, i) => s + (Number(i.quantity) || 1), 0);
+                          const firstItem = o.items?.[0]?.name;
+                          const desc = `${o.customer?.name || o.customer?.email || 'Customer'} • ${firstItem ? `${firstItem}${o.items.length > 1 ? ` +${o.items.length - 1} more` : ''}` : `${qty} items`} • ₹${Number(o.pricing?.grandTotal || 0).toFixed(2)}`;
+                          return (
+                            <button
+                              key={o.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedOrderId(o.orderId);
+                                setIsNotifHovered(false);
+                                setIsNotifSidebarOpen(true);
+                              }}
+                              style={{
+                                width: '100%',
+                                textAlign: 'left',
+                                background: '#ffffff',
+                                border: 'none',
+                                borderBottom: '1px solid #eef2f5',
+                                padding: '10px 14px',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <div style={{ fontWeight: 800, fontSize: '0.82rem', color: '#152932' }}>{o.orderId}</div>
+                              <div style={{ fontSize: '0.78rem', color: '#475569', marginTop: '2px' }}>{desc}</div>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {isAdmin && (
               <button
                 type="button"
@@ -986,6 +1169,136 @@ export default function OrdersPage() {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {/* Admin Notification Sidebar */}
+      {isAdmin && isNotifSidebarOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(21, 41, 50, 0.52)',
+            backdropFilter: 'blur(3px)',
+            zIndex: 9998,
+            display: 'flex',
+            justifyContent: 'flex-end',
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsNotifSidebarOpen(false);
+          }}
+        >
+          <aside
+            style={{
+              width: 'min(460px, 100vw)',
+              height: '100%',
+              background: '#ffffff',
+              display: 'flex',
+              flexDirection: 'column',
+              boxShadow: '-8px 0 32px rgba(21, 41, 50, 0.25)',
+            }}
+          >
+            <div style={{ background: '#152932', color: '#ffffff', padding: '16px 18px', borderBottom: '3px solid #e8a020', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+              <div>
+                <h3 style={{ margin: 0, color: '#ffffff', fontSize: '1.1rem' }}>🔔 Order Notifications</h3>
+                <div style={{ fontSize: '0.78rem', color: '#cbd5e1', marginTop: '2px' }}>
+                  {pendingNotifOrders.length} pending order{pendingNotifOrders.length === 1 ? '' : 's'}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsNotifMuted(prev => {
+                      const next = !prev;
+                      try { localStorage.setItem('gtraders_admin_notif_muted', next ? '1' : '0'); } catch {}
+                      return next;
+                    });
+                  }}
+                  style={{ background: 'rgba(255,255,255,0.14)', color: '#fff', border: '1px solid rgba(255,255,255,0.22)', borderRadius: '8px', padding: '6px 10px', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  {isNotifMuted ? '🔇 Muted' : '🔊 Sound On'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsNotifSidebarOpen(false)}
+                  style={{ background: 'rgba(255,255,255,0.14)', color: '#fff', border: '1px solid rgba(255,255,255,0.22)', borderRadius: '8px', padding: '6px 10px', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <div style={{ flex: 1, overflowY: 'auto', padding: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {pendingNotifOrders.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '40px 16px', color: '#64748b', background: '#f5f5f5', border: '1px dashed #e2e8ec', borderRadius: '12px' }}>
+                  ✅ All caught up! No pending orders awaiting review.
+                </div>
+              ) : (
+                pendingNotifOrders.map(o => (
+                  <div
+                    key={o.id}
+                    style={{
+                      background: '#f5f5f5',
+                      border: '1px solid #e2e8ec',
+                      borderLeft: '4px solid #e8a020',
+                      borderRadius: '12px',
+                      padding: '14px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div>
+                        <div style={{ fontWeight: 800, color: '#152932' }}>{o.orderId}</div>
+                        <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{formatDate(o.timestamp || o.createdAt)}</div>
+                      </div>
+                      <span style={{ background: '#fef5e7', color: '#152932', border: '1px solid #f5d499', borderRadius: '999px', padding: '3px 9px', fontSize: '0.72rem', fontWeight: 800 }}>
+                        Pending
+                      </span>
+                    </div>
+
+                    <div style={{ background: '#ffffff', border: '1px solid #e2e8ec', borderRadius: '8px', padding: '9px 11px', fontSize: '0.82rem', lineHeight: 1.45 }}>
+                      <div><strong>Customer:</strong> {o.customer?.name || 'Customer'}</div>
+                      <div><strong>Contact:</strong> {o.customer?.email || o.customer?.contact || 'N/A'}</div>
+                      <div><strong>Address:</strong> {o.customer?.deliveryAddress || 'No address provided'}</div>
+                    </div>
+
+                    <div style={{ background: '#ffffff', border: '1px solid #e2e8ec', borderRadius: '8px', padding: '8px 11px', fontSize: '0.82rem' }}>
+                      {(o.items || []).map(item => (
+                        <div key={`${o.orderId}-${item.productId}`} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0', borderBottom: '1px dashed #e2e8ec' }}>
+                          <span>{item.name} × {item.quantity}</span>
+                          <strong>₹{Number(item.itemTotal || 0).toFixed(2)}</strong>
+                        </div>
+                      ))}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 800, paddingTop: '6px' }}>
+                        <span>Total</span>
+                        <span>₹{Number(o.pricing?.grandTotal || 0).toFixed(2)}</span>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button
+                        type="button"
+                        onClick={() => handleStatusChange(o.orderId, 'confirmed')}
+                        style={{ flex: 1, background: '#16a34a', color: '#fff', border: 'none', borderRadius: '8px', padding: '8px 12px', fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        ✓ Accept Order
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleStatusChange(o.orderId, 'cancelled')}
+                        style={{ flex: 1, background: '#dc2626', color: '#fff', border: 'none', borderRadius: '8px', padding: '8px 12px', fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        ✕ Reject Order
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </aside>
         </div>
       )}
     </div>
