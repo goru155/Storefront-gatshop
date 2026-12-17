@@ -77,6 +77,30 @@ const readCustomerDraft = () => {
   }
 };
 
+function extractMobileNumber(...values) {
+  for (const value of values) {
+    const raw = String(value || '').trim();
+    if (!raw || raw.includes('@')) continue;
+    const digits = raw.replace(/\D/g, '');
+    if (digits.length >= 10 && digits.length <= 15) return raw;
+  }
+  return '';
+}
+
+function normalizeMobileInput(value) {
+  const raw = String(value || '').trim();
+  const digits = raw.replace(/\D/g, '');
+  const tenDigit =
+    digits.length === 10
+      ? digits
+      : digits.length === 12 && digits.startsWith('91')
+        ? digits.slice(2)
+        : '';
+  if (tenDigit) return `+91${tenDigit}`;
+  if (digits.length >= 10 && digits.length <= 15 && !raw.includes('@')) return raw;
+  return '';
+}
+
 const StorefrontPage = () => {
   const [showIntro, setShowIntro] = useState(shouldShowIntroOnMount);
 
@@ -347,11 +371,11 @@ const StorefrontPage = () => {
       const matchedData = match.data() || {};
       const resolvedName = normalizeCustomerName(matchedData.name, targetEmail);
 
-      const resolvedContact = matchedData.phone || matchedData.contact || '';
+      const resolvedContact = extractMobileNumber(matchedData.phone, matchedData.contact);
       setCustomerForm(prev => {
-        const nextContact = resolvedContact || prev.contact;
-        if (prev.name === resolvedName && prev.email === targetEmail && prev.contact === nextContact) return prev;
-        return { ...prev, name: resolvedName, email: targetEmail, contact: nextContact };
+        const nextContact = resolvedContact || extractMobileNumber(prev.phone, prev.contact);
+        if (prev.name === resolvedName && prev.email === targetEmail && prev.contact === nextContact && prev.phone === nextContact) return prev;
+        return { ...prev, name: resolvedName, email: targetEmail, contact: nextContact, phone: nextContact };
       });
 
       setVerifiedCustomer(prev => ({
@@ -359,7 +383,8 @@ const StorefrontPage = () => {
         id: match.id,
         name: resolvedName,
         email: targetEmail,
-        contact: resolvedContact || prev?.contact || targetEmail,
+        phone: resolvedContact || extractMobileNumber(prev?.phone, prev?.contact),
+        contact: resolvedContact || extractMobileNumber(prev?.phone, prev?.contact),
         address: matchedData.address || prev?.address || ''
       }));
 
@@ -508,6 +533,7 @@ const StorefrontPage = () => {
         ...prev,
         name,
         email,
+        phone: resolvedContact,
         contact: resolvedContact,
         password: '',
       }));
@@ -516,6 +542,7 @@ const StorefrontPage = () => {
         ...(prev || {}),
         name,
         email,
+        phone: resolvedContact,
         contact: resolvedContact,
         address: prev?.address || ''
       }));
@@ -547,6 +574,49 @@ const StorefrontPage = () => {
   };
 
   const handleCloseProfileModal = () => setIsProfileModalOpen(false);
+
+  const handleSaveProfileMobile = async (rawPhone) => {
+    const phone = normalizeMobileInput(rawPhone);
+    if (!phone) {
+      showToast('Enter a valid 10-digit mobile number.', 'warning');
+      return false;
+    }
+    const user = auth.currentUser;
+    if (!user) {
+      showToast('Sign in before saving your mobile number.', 'warning');
+      return false;
+    }
+
+    const payload = {
+      phone,
+      contact: phone,
+      email: user.email || customerForm.email || '',
+      name: verifiedCustomer?.name || customerForm.name || user.displayName || '',
+      updatedAt: serverTimestamp(),
+    };
+    const ids = new Set([user.uid, verifiedCustomer?.id].filter(Boolean));
+
+    try {
+      await Promise.all(
+        [...ids].map((id) => setDoc(doc(db, 'customers', id), payload, { merge: true }))
+      );
+      setCustomerForm((prev) => ({ ...prev, phone, contact: phone }));
+      setVerifiedCustomer((prev) => ({
+        ...(prev || {}),
+        id: prev?.id || user.uid,
+        email: payload.email,
+        name: payload.name || prev?.name || '',
+        phone,
+        contact: phone,
+      }));
+      showToast('Mobile number saved.', 'success');
+      return true;
+    } catch (error) {
+      console.error('Unable to save mobile number:', error);
+      showToast('Could not save your mobile number. Please try again.', 'error');
+      return false;
+    }
+  };
 
   const handleSignOutProfile = async () => {
     explicitSignOutRef.current = true;
@@ -585,7 +655,8 @@ const StorefrontPage = () => {
         setCustomerForm(prev => ({
           ...prev,
           email: verifiedCustomer?.email || '',
-          contact: verifiedCustomer?.contact || '',
+          phone: extractMobileNumber(verifiedCustomer?.phone, verifiedCustomer?.contact),
+          contact: extractMobileNumber(verifiedCustomer?.phone, verifiedCustomer?.contact),
           name: verifiedCustomer?.name || ''
         }));
         return;
@@ -594,18 +665,27 @@ const StorefrontPage = () => {
       explicitSignOutRef.current = false;
       const resolvedEmail = user.email || '';
       const fallbackName = user.displayName || resolvedEmail.split('@')[0] || 'Customer';
+      const knownMobile = extractMobileNumber(
+        verifiedCustomer?.phone,
+        verifiedCustomer?.contact,
+      );
 
-      setCustomerForm(prev => ({
-        ...prev,
-        email: resolvedEmail || prev.email || '',
-        contact: prev.contact || resolvedEmail || '',
-        name: prev.name || fallbackName || ''
-      }));
+      setCustomerForm(prev => {
+        const mobile = extractMobileNumber(prev.phone, prev.contact) || knownMobile;
+        return {
+          ...prev,
+          email: resolvedEmail || prev.email || '',
+          phone: mobile,
+          contact: mobile,
+          name: prev.name || fallbackName || ''
+        };
+      });
 
       if (!verifiedCustomer || verifiedCustomer.email !== resolvedEmail) {
         setVerifiedCustomer({
           name: fallbackName,
-          contact: resolvedEmail || '',
+          phone: knownMobile,
+          contact: knownMobile,
           email: resolvedEmail || '',
           address: ''
         });
@@ -845,10 +925,12 @@ const StorefrontPage = () => {
 
       setIsSubmittingOrder(true);
 
+      const checkoutMobile = extractMobileNumber(customerForm.phone, customerForm.contact, verifiedCustomer?.phone, verifiedCustomer?.contact);
       const normalizedCustomer = {
         ...customerForm,
         name: normalizeCustomerName(customerForm.name, customerForm.email),
-        contact: customerForm.contact || customerForm.email,
+        phone: checkoutMobile,
+        contact: checkoutMobile || customerForm.contact || customerForm.email,
         email: customerForm.email,
         location: customerLocation || null
       };
@@ -1434,7 +1516,10 @@ const StorefrontPage = () => {
         currentUserName={currentUserName}
         verifiedCustomer={verifiedCustomer}
         customerForm={customerForm}
+        displayMobile={extractMobileNumber(verifiedCustomer?.phone, customerForm.phone, verifiedCustomer?.contact, customerForm.contact)}
+        onSaveMobile={handleSaveProfileMobile}
         onSignOut={handleSignOutProfile}
+        isAboveCheckout={isOtpModalOpen}
       />
 
       {isOtpModalOpen && (
@@ -1480,10 +1565,30 @@ const StorefrontPage = () => {
                       onChange={(e) => setCustomerForm(prev => ({
                         ...prev,
                         email: e.target.value,
-                        contact: (!prev.contact || prev.contact.includes('@')) ? e.target.value : prev.contact
                       }))}
                     />
                   </div>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Mobile Number</label>
+                  <input
+                    type="tel"
+                    className="form-input"
+                    readOnly
+                    value={extractMobileNumber(customerForm.phone, customerForm.contact, verifiedCustomer?.phone, verifiedCustomer?.contact)}
+                    placeholder="Add your mobile number from Profile"
+                  />
+                  {!extractMobileNumber(customerForm.phone, customerForm.contact, verifiedCustomer?.phone, verifiedCustomer?.contact) && (
+                    <button
+                      type="button"
+                      className="btn-modal-cancel"
+                      onClick={() => setIsProfileModalOpen(true)}
+                      style={{ marginTop: '0.45rem' }}
+                    >
+                      Add mobile number in Profile
+                    </button>
+                  )}
                 </div>
 
                 {!auth.currentUser && (
@@ -1713,3 +1818,5 @@ export default function App() {
     </Routes>
   );
 }
+
+

@@ -77,6 +77,7 @@ export default function OrdersPage() {
   });
   const knownPendingIdsRef = useRef(new Set());
   const hasInitNotifRef = useRef(false);
+  const optimisticStatusRef = useRef(new Map());
   const notifAudioRef = useRef(null);
   const [shopSettings, setShopSettings] = useState({
     lat: DEFAULT_SHOP_LOCATION.lat,
@@ -131,6 +132,26 @@ export default function OrdersPage() {
           id: docSnap.id,
           ...docSnap.data()
         }));
+
+        const optimistic = optimisticStatusRef.current;
+        if (optimistic.size) {
+          for (let i = 0; i < list.length; i += 1) {
+            const order = list[i];
+            const key = String(order.orderId || order.id || '');
+            if (!key || !optimistic.has(key)) continue;
+            const wanted = String(optimistic.get(key) || '').trim().toLowerCase();
+            const live = String(order.orderStatus || '').trim().toLowerCase();
+            const livePending = !live || live === 'new' || live === 'pending';
+            const wantedPending = !wanted || wanted === 'new' || wanted === 'pending';
+            if ((livePending && wantedPending) || live === wanted) {
+              optimistic.delete(key);
+            } else if (livePending && !wantedPending) {
+              list[i] = { ...order, orderStatus: optimistic.get(key) };
+            } else {
+              optimistic.delete(key);
+            }
+          }
+        }
 
         // Sort descending by date if client-filtered
         list.sort((a, b) => {
@@ -238,10 +259,32 @@ export default function OrdersPage() {
     const targetOrder = orders.find(order => order.orderId === orderId);
     if (!targetOrder) return;
 
-    await updateDoc(doc(db, 'orders', targetOrder.id), {
-      orderStatus: nextStatus,
-      updatedAt: serverTimestamp()
-    });
+    const statusKey = String(targetOrder.orderId || targetOrder.id || orderId);
+    optimisticStatusRef.current.set(statusKey, nextStatus);
+    setOrders(prev =>
+      prev.map(order =>
+        order.orderId === orderId || order.id === orderId
+          ? { ...order, orderStatus: nextStatus }
+          : order
+      )
+    );
+
+    try {
+      await updateDoc(doc(db, 'orders', targetOrder.id), {
+        orderStatus: nextStatus,
+        updatedAt: serverTimestamp()
+      });
+    } catch (err) {
+      optimisticStatusRef.current.delete(statusKey);
+      setOrders(prev =>
+        prev.map(order =>
+          order.orderId === orderId || order.id === orderId
+            ? { ...order, orderStatus: targetOrder.orderStatus }
+            : order
+        )
+      );
+      showToast?.(`Failed to update order status: ${err.message}`, 'error');
+    }
   };
 
   const handleGeocodeStoreAddress = async () => {
