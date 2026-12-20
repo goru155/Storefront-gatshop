@@ -88,6 +88,8 @@ export default function OrdersPage() {
   const [isSavingLocation, setIsSavingLocation] = useState(false);
   const [isGeocodingAddress, setIsGeocodingAddress] = useState(false);
   const [locationStatusMsg, setLocationStatusMsg] = useState({ text: '', type: '' });
+  const [resolvedAddressCoords, setResolvedAddressCoords] = useState({});
+  const attemptedAddressesRef = useRef(new Set());
 
   useEffect(() => {
     let unsubscribeOrders = null;
@@ -167,24 +169,24 @@ export default function OrdersPage() {
         setOrdersError(error.code || 'unknown Firestore error');
       });
 
-      // If admin, also listen to shop settings document
-      if (authorizedAdmin) {
-        const shopDocRef = doc(db, 'settings', 'shop');
-        unsubscribeShop = onSnapshot(shopDocRef, (docSnap) => {
-          if (docSnap.exists()) {
-            const data = docSnap.data();
-            setShopSettings({
-              lat: typeof data.lat === 'number' ? data.lat : DEFAULT_SHOP_LOCATION.lat,
-              lng: typeof data.lng === 'number' ? data.lng : DEFAULT_SHOP_LOCATION.lng,
-              radiusKm: typeof data.radiusKm === 'number' ? data.radiusKm : DEFAULT_DELIVERY_RADIUS_KM,
-              address: data.address || '',
-              updatedAt: data.updatedAt || null
-            });
-          }
-        }, (err) => {
-          console.warn('Could not load shop settings:', err);
-        });
-      }
+      // Listen to shop settings document so both customers and admins use live shop coordinates & radius
+      const shopDocRef = doc(db, 'settings', 'shop');
+      unsubscribeShop = onSnapshot(shopDocRef, (docSnap) => {
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          const latNum = Number(data.lat);
+          const lngNum = Number(data.lng);
+          setShopSettings({
+            lat: Number.isFinite(latNum) ? latNum : DEFAULT_SHOP_LOCATION.lat,
+            lng: Number.isFinite(lngNum) ? lngNum : DEFAULT_SHOP_LOCATION.lng,
+            radiusKm: Number(data.radiusKm) || DEFAULT_DELIVERY_RADIUS_KM,
+            address: data.address || '',
+            updatedAt: data.updatedAt || null
+          });
+        }
+      }, (err) => {
+        console.warn('Could not load shop settings:', err);
+      });
     });
 
     return () => {
@@ -198,6 +200,83 @@ export default function OrdersPage() {
     () => orders.find(order => order.orderId === selectedOrderId) || null,
     [orders, selectedOrderId]
   );
+
+  // Resolve coordinates per order address when missing or mismatched with a legacy shared location
+  useEffect(() => {
+    let active = true;
+    const addressesToResolve = [];
+    for (const order of orders) {
+      const deliveryAddr = String(order?.customer?.deliveryAddress || '').trim();
+      if (!deliveryAddr) continue;
+      const loc = order?.customer?.location;
+      const locAddr = String(loc?.address || '').trim();
+      const hasValidCoords =
+        loc && Number.isFinite(Number(loc.lat)) && Number.isFinite(Number(loc.lng));
+      const needsGeocode = !hasValidCoords || (locAddr && locAddr !== deliveryAddr);
+      if (needsGeocode && !resolvedAddressCoords[deliveryAddr] && !attemptedAddressesRef.current.has(deliveryAddr)) {
+        attemptedAddressesRef.current.add(deliveryAddr);
+        addressesToResolve.push(deliveryAddr);
+      }
+    }
+
+    if (addressesToResolve.length === 0) return;
+
+    (async () => {
+      for (const addr of addressesToResolve) {
+        if (!active) break;
+        try {
+          const geo = await geocodeAddress(addr);
+          if (active && geo && Number.isFinite(Number(geo.lat)) && Number.isFinite(Number(geo.lng))) {
+            setResolvedAddressCoords(prev => ({
+              ...prev,
+              [addr]: { lat: Number(geo.lat), lng: Number(geo.lng) }
+            }));
+          }
+        } catch {
+          // Leave unresolved if geocoding fails
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [orders, resolvedAddressCoords]);
+
+  const getOrderDistanceInfo = (order) => {
+    if (!order) return null;
+    const deliveryAddr = String(order?.customer?.deliveryAddress || '').trim();
+    const loc = order?.customer?.location;
+    const locAddr = String(loc?.address || '').trim();
+    const hasValidLocCoords =
+      loc && Number.isFinite(Number(loc.lat)) && Number.isFinite(Number(loc.lng));
+    const locMatchesAddress = !deliveryAddr || !locAddr || locAddr === deliveryAddr;
+
+    let coords = null;
+    if (hasValidLocCoords && locMatchesAddress) {
+      coords = { lat: Number(loc.lat), lng: Number(loc.lng) };
+    } else if (deliveryAddr && resolvedAddressCoords[deliveryAddr]) {
+      coords = resolvedAddressCoords[deliveryAddr];
+    } else if (hasValidLocCoords) {
+      coords = { lat: Number(loc.lat), lng: Number(loc.lng) };
+    }
+
+    let dist = null;
+    if (coords && Number.isFinite(Number(shopSettings.lat)) && Number.isFinite(Number(shopSettings.lng))) {
+      dist = Math.round(getDistanceKm(Number(shopSettings.lat), Number(shopSettings.lng), coords.lat, coords.lng) * 10) / 10;
+    } else if (loc && Number.isFinite(Number(loc.distanceKm))) {
+      dist = Math.round(Number(loc.distanceKm) * 10) / 10;
+    }
+
+    if (dist === null) return null;
+    const maxRadius = Number(shopSettings.radiusKm) || DEFAULT_DELIVERY_RADIUS_KM || 5;
+    return {
+      dist,
+      maxRadius,
+      isOutOfZone: dist > maxRadius,
+      coords
+    };
+  };
 
   const pendingNotifOrders = useMemo(
     () =>
@@ -789,14 +868,12 @@ export default function OrdersPage() {
                       <strong>₹{Number(order.pricing?.grandTotal || 0).toFixed(2)}</strong>
                     </div>
 
-                    {isAdmin && order.customer?.location && (() => {
-                      const dist = typeof order.customer.location.lat === 'number' && typeof order.customer.location.lng === 'number'
-                        ? Math.round(getDistanceKm(shopSettings.lat, shopSettings.lng, order.customer.location.lat, order.customer.location.lng) * 10) / 10
-                        : Number(order.customer.location.distanceKm) || 0;
-                      const isOutOfZone = dist > (Number(shopSettings.radiusKm) || 5);
+                    {(() => {
+                      const info = getOrderDistanceInfo(order);
+                      if (!info) return null;
                       return (
-                        <div style={{ marginTop: '0.4rem', fontSize: '0.75rem', color: isOutOfZone ? '#dc2626' : '#16a34a', fontWeight: 600 }}>
-                          {isOutOfZone ? `⚠️ Out of Zone (${dist} km)` : `📍 ${dist} km away`}
+                        <div style={{ marginTop: '0.4rem', fontSize: '0.75rem', color: info.isOutOfZone ? '#dc2626' : '#16a34a', fontWeight: 600 }}>
+                          {info.isOutOfZone ? `⚠️ Out of Zone (${info.dist} km)` : `📍 ${info.dist} km away`}
                         </div>
                       );
                     })()}
@@ -869,44 +946,42 @@ export default function OrdersPage() {
                     <div style={{ marginTop: '0.45rem', color: '#334155' }}>{formatDate(selectedOrder.timestamp || selectedOrder.createdAt || selectedOrder.updatedAt)}</div>
                   </div>
 
-                  {selectedOrder.customer?.location && (() => {
-                    const dist = typeof selectedOrder.customer.location.lat === 'number' && typeof selectedOrder.customer.location.lng === 'number'
-                      ? Math.round(getDistanceKm(shopSettings.lat, shopSettings.lng, selectedOrder.customer.location.lat, selectedOrder.customer.location.lng) * 10) / 10
-                      : Number(selectedOrder.customer.location.distanceKm) || 0;
-                    const isOutOfZone = dist > (Number(shopSettings.radiusKm) || 5);
+                  {(() => {
+                    const info = getOrderDistanceInfo(selectedOrder);
+                    if (!info) return null;
                     return (
                       <div style={{
-                        background: isOutOfZone ? '#fef2f2' : '#f0fdf4',
-                        border: `1px solid ${isOutOfZone ? '#fecaca' : '#bbf7d0'}`,
+                        background: info.isOutOfZone ? '#fef2f2' : '#f0fdf4',
+                        border: `1px solid ${info.isOutOfZone ? '#fecaca' : '#bbf7d0'}`,
                         borderRadius: '12px',
                         padding: '0.9rem'
                       }}>
                         <div style={{
-                          color: isOutOfZone ? '#991b1b' : '#166534',
+                          color: info.isOutOfZone ? '#991b1b' : '#166534',
                           fontSize: '0.76rem',
                           textTransform: 'uppercase',
                           letterSpacing: '0.08em',
                           fontWeight: 700
                         }}>
-                          {isOutOfZone ? '⚠️ Delivery Boundary Warning' : '📍 Verified Distance'}
+                          {info.isOutOfZone ? '⚠️ Delivery Boundary Warning' : '📍 Verified Distance'}
                         </div>
                         <div style={{
                           fontWeight: 800,
                           fontSize: '1.3rem',
-                          color: isOutOfZone ? '#dc2626' : '#166534',
+                          color: info.isOutOfZone ? '#dc2626' : '#166534',
                           marginTop: '0.35rem'
                         }}>
-                          {dist} km away
+                          {info.dist} km away
                         </div>
                         <div style={{
-                          color: isOutOfZone ? '#b91c1c' : '#16a34a',
+                          color: info.isOutOfZone ? '#b91c1c' : '#16a34a',
                           fontSize: '0.74rem',
                           marginTop: '0.2rem',
                           fontWeight: 600
                         }}>
-                          {isOutOfZone
-                            ? `Out of delivery radius (Max: ${shopSettings.radiusKm} km)`
-                            : `Within ${shopSettings.radiusKm} km delivery zone`}
+                          {info.isOutOfZone
+                            ? `Out of delivery radius (Max: ${info.maxRadius} km)`
+                            : `Within ${info.maxRadius} km delivery zone`}
                         </div>
                       </div>
                     );
@@ -940,10 +1015,12 @@ export default function OrdersPage() {
                     <span>Subtotal</span>
                     <strong>₹{Number(selectedOrder.pricing?.subtotal || 0).toFixed(2)}</strong>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.4rem' }}>
-                    <span>Tax</span>
-                    <strong>₹{Number(selectedOrder.pricing?.tax || 0).toFixed(2)}</strong>
-                  </div>
+                  {Number(selectedOrder.pricing?.tax || 0) > 0 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.4rem' }}>
+                      <span>Tax</span>
+                      <strong>₹{Number(selectedOrder.pricing.tax).toFixed(2)}</strong>
+                    </div>
+                  )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '1.1rem', fontWeight: 800 }}>
                     <span>Total</span>
                     <span>₹{Number(selectedOrder.pricing?.grandTotal || 0).toFixed(2)}</span>

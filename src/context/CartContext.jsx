@@ -154,11 +154,13 @@ export function CartProvider({ children }) {
       unsubscribeShop = onSnapshot(shopDocRef, (docSnap) => {
         if (docSnap.exists()) {
           const data = docSnap.data();
-          if (typeof data.lat === 'number' && typeof data.lng === 'number') {
+          const latNum = Number(data.lat);
+          const lngNum = Number(data.lng);
+          if (Number.isFinite(latNum) && Number.isFinite(lngNum)) {
             setShopSettings({
-              lat: data.lat,
-              lng: data.lng,
-              radiusKm: Number(data.radiusKm) || 5,
+              lat: latNum,
+              lng: lngNum,
+              radiusKm: Number(data.radiusKm) || DEFAULT_DELIVERY_RADIUS_KM,
               address: data.address || '',
               updatedAt: data.updatedAt || null,
             });
@@ -483,9 +485,11 @@ export function CartProvider({ children }) {
         doc.text(`-₹${Number(orderData.pricing.discount).toFixed(2)}`, 170, y);
         y += 7;
       }
-      doc.text('Tax (5%)', 120, y);
-      doc.text(`₹${Number(orderData.pricing?.tax || 0).toFixed(2)}`, 170, y);
-      y += 7;
+      if (Number(orderData.pricing?.tax || 0) > 0) {
+        doc.text('Tax', 120, y);
+        doc.text(`₹${Number(orderData.pricing.tax).toFixed(2)}`, 170, y);
+        y += 7;
+      }
       const deliveryFee = Number(orderData.pricing?.deliveryFee || 0);
       doc.text('Delivery', 120, y);
       doc.text(deliveryFee > 0 ? `₹${deliveryFee.toFixed(2)}` : 'FREE', 170, y);
@@ -540,9 +544,9 @@ export function CartProvider({ children }) {
         return false;
       }
 
-      const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
-      const tax = Number((subtotal * 0.05).toFixed(2));
-      const total = Number((subtotal + tax).toFixed(2));
+      const subtotal = Number(cart.reduce((sum, item) => sum + item.price * item.quantity, 0).toFixed(2));
+      const tax = 0;
+      const total = subtotal;
 
       const contactValue = String(customerData.contact || '').trim();
       const emailValue = String(customerData.email || '').trim();
@@ -638,9 +642,9 @@ export function CartProvider({ children }) {
   };
 
   const totalCartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
-  const cartSubtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const cartTax = Number((cartSubtotal * 0.05).toFixed(2));
-  const cartTotal = Number((cartSubtotal + cartTax).toFixed(2));
+  const cartSubtotal = Number(cart.reduce((sum, item) => sum + item.price * item.quantity, 0).toFixed(2));
+  const cartTax = 0;
+  const cartTotal = cartSubtotal;
   const isTimerWarning = timeLeft > 0 && timeLeft < 180;
 
   return (

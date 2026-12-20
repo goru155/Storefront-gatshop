@@ -19,7 +19,7 @@ L.Icon.Default.mergeOptions({
 });
 
 /**
- * Checkout Delivery Address Form with 20-minute post-checkout lock,
+ * Checkout Delivery Address Form with 5-minute post-checkout lock,
  * Mapbox autocomplete, Leaflet interactive map, and geofence checking.
  */
 export default function AddressForm({
@@ -53,17 +53,22 @@ export default function AddressForm({
   useEffect(() => {
     if (coords && typeof coords.lat === 'number' && typeof coords.lng === 'number') {
       setCurrentCoords(coords);
+    } else if (!coords && !isLocked) {
+      setCurrentCoords(null);
+      setDeliveryStatus(null);
     }
-  }, [coords]);
+  }, [coords, isLocked]);
 
   // Radius validation check helper
   const checkRadius = (lat, lng, notify = false) => {
-    if (shopSettings?.lat && shopSettings?.lng) {
-      const maxRadius = shopSettings?.radiusKm || 5;
+    const shopLat = Number(shopSettings?.lat);
+    const shopLng = Number(shopSettings?.lng);
+    if (Number.isFinite(shopLat) && Number.isFinite(shopLng)) {
+      const maxRadius = Number(shopSettings?.radiusKm) || DEFAULT_DELIVERY_RADIUS_KM || 5;
       const { allowed, distanceKm } = isWithinDeliveryArea(
         lat,
         lng,
-        { lat: shopSettings.lat, lng: shopSettings.lng },
+        { lat: shopLat, lng: shopLng },
         maxRadius
       );
       setDeliveryStatus({ allowed, distanceKm, maxRadius });
@@ -258,13 +263,15 @@ export default function AddressForm({
     if (isLocked) return;
     const val = e.target.value;
     setInputVal(val);
+    setCurrentCoords(null);
+    setDeliveryStatus(null);
 
     if (onChange) {
       onChange({
         address: val,
-        coords: currentCoords,
-        isWithinZone: deliveryStatus?.allowed ?? true,
-        distanceKm: deliveryStatus?.distanceKm ?? null,
+        coords: null,
+        isWithinZone: null,
+        distanceKm: null,
       });
     }
 
@@ -316,7 +323,7 @@ export default function AddressForm({
 
   return (
     <div className="address-form-wrapper" style={{ marginBottom: '0.6rem' }}>
-      {/* 20-minute location lock banner */}
+      {/* 5-minute location lock banner */}
       {isLocked && (
         <div
           style={{
@@ -336,9 +343,9 @@ export default function AddressForm({
           <div>
             <strong>Delivery location locked post-checkout</strong>
             <div style={{ marginTop: '0.15rem' }}>
-              Locked for 20 minutes from checkout. Can be changed in{' '}
+              Locked for 5 minutes from checkout. Can be changed in{' '}
               <strong style={{ color: '#1d4ed8' }}>
-                {lockTimeRemaining || '20:00'}
+                {lockTimeRemaining || '05:00'}
               </strong>
               .
             </div>

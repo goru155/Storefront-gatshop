@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { auth } from '../firebase/config';
 
 export default function ProfileModal({
@@ -29,7 +29,6 @@ export default function ProfileModal({
     verifiedCustomer?.name || customerForm?.name || currentUserName || 'Customer';
   const displayEmail =
     verifiedCustomer?.email || customerForm?.email || auth.currentUser?.email || 'Not provided';
-  const displayContact = verifiedCustomer?.contact || customerForm?.contact || 'Not provided';
 
   const handleSaveMobile = async (event) => {
     event.preventDefault();
@@ -75,11 +74,6 @@ export default function ProfileModal({
           </div>
 
           <div className="detail-box" style={{ padding: '0.75rem 0.9rem', borderRadius: '10px', background: 'var(--bg-mist, #f8fafc)' }}>
-            <h4 style={{ margin: '0 0 0.25rem', fontSize: '0.7rem', color: 'var(--text-muted, #64748b)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Contact</h4>
-            <div style={{ fontSize: '0.92rem' }}>{displayContact}</div>
-          </div>
-
-          <div className="detail-box" style={{ padding: '0.75rem 0.9rem', borderRadius: '10px', background: 'var(--bg-mist, #f8fafc)' }}>
             <h4 style={{ margin: '0 0 0.25rem', fontSize: '0.7rem', color: 'var(--text-muted, #64748b)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Mobile number</h4>
             {displayMobile && !isEditingMobile ? (
               <div style={{ fontSize: '0.92rem' }}>{displayMobile}</div>
@@ -90,7 +84,7 @@ export default function ProfileModal({
                   inputMode="tel"
                   className="form-input"
                   aria-label="Mobile number"
-                  placeholder="Enter your mobile number"
+                  placeholder="Enter your 10-digit mobile number"
                   value={mobileDraft}
                   onChange={(event) => setMobileDraft(event.target.value)}
                   required
@@ -99,11 +93,6 @@ export default function ProfileModal({
                   <button type="submit" className="btn-modal-primary" disabled={isSavingMobile}>
                     {isSavingMobile ? 'Saving…' : 'Save mobile number'}
                   </button>
-                  {displayMobile && (
-                    <button type="button" className="btn-modal-cancel" onClick={() => setIsEditingMobile(false)}>
-                      Cancel
-                    </button>
-                  )}
                 </div>
               </form>
             ) : (

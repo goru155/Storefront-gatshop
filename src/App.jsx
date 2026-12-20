@@ -222,9 +222,11 @@ const StorefrontPage = () => {
   const [otpStep, setOtpStep] = useState(1);
   const [customerForm, setCustomerForm] = useState(() => {
     const draft = readCustomerDraft();
+    const initialMobile = extractMobileNumber(draft.phone, draft.contact, verifiedCustomer?.phone, verifiedCustomer?.contact);
     return {
       name: draft.name || verifiedCustomer?.name || '',
-      contact: draft.contact || verifiedCustomer?.contact || '',
+      phone: initialMobile,
+      contact: initialMobile || draft.contact || verifiedCustomer?.contact || '',
       email: draft.email || verifiedCustomer?.email || '',
       password: '',
       address: draft.address || verifiedCustomer?.address || ''
@@ -243,7 +245,7 @@ const StorefrontPage = () => {
     return null;
   });
 
-  // 20-minute post-checkout location lock state
+  // 5-minute post-checkout location lock state
   const [locationLock, setLocationLock] = useState(() => {
     try {
       const raw = localStorage.getItem('shop_checkout_location_lock');
@@ -273,7 +275,7 @@ const StorefrontPage = () => {
 
   const isLocationLocked = Boolean(locationLock && lockTimeRemaining);
 
-  // Monitor 20-minute location lock countdown every second
+  // Monitor 5-minute location lock countdown every second
   useEffect(() => {
     const timer = setInterval(() => {
       try {
@@ -316,6 +318,7 @@ const StorefrontPage = () => {
   useEffect(() => {
     const draft = {
       name: customerForm.name,
+      phone: customerForm.phone || '',
       contact: customerForm.contact,
       email: customerForm.email,
       address: customerForm.address
@@ -330,7 +333,7 @@ const StorefrontPage = () => {
     } catch (error) {
       console.warn('Unable to save customer form draft:', error);
     }
-  }, [customerForm.name, customerForm.contact, customerForm.email, customerForm.address]);
+  }, [customerForm.name, customerForm.phone, customerForm.contact, customerForm.email, customerForm.address]);
 
   const normalizeCustomerName = (name, email) => {
     const trimmedName = String(name || '').trim();
@@ -388,8 +391,13 @@ const StorefrontPage = () => {
         address: matchedData.address || prev?.address || ''
       }));
 
-      // Reuse one-time geocoded coordinates stored on customer document
-      if (typeof matchedData.lat === 'number' && typeof matchedData.lng === 'number') {
+      // Reuse one-time geocoded coordinates only if checkout address is empty or matches the saved profile address
+      const currentTypedAddress = String(customerForm.address || '').trim();
+      const savedAddress = String(matchedData.address || '').trim();
+      const shouldReuseSavedLocation =
+        !isLocationLocked && (!currentTypedAddress || currentTypedAddress === savedAddress);
+
+      if (shouldReuseSavedLocation && typeof matchedData.lat === 'number' && typeof matchedData.lng === 'number') {
         const dist = isWithinDeliveryArea(
           matchedData.lat,
           matchedData.lng,
@@ -407,10 +415,10 @@ const StorefrontPage = () => {
         try {
           localStorage.setItem('shop_fixed_signup_location', JSON.stringify(locPayload));
         } catch {}
-      } else if (matchedData.address && matchedData.address.trim()) {
+      } else if (shouldReuseSavedLocation && savedAddress) {
         // One-time geocode for legacy customer without coordinates, updating customer doc in-place
         try {
-          const geoRes = await geocodeAddress(matchedData.address.trim());
+          const geoRes = await geocodeAddress(savedAddress);
           if (geoRes && typeof geoRes.lat === 'number' && typeof geoRes.lng === 'number') {
             const dist = isWithinDeliveryArea(
               geoRes.lat,
@@ -421,7 +429,7 @@ const StorefrontPage = () => {
             const updatedLoc = {
               lat: geoRes.lat,
               lng: geoRes.lng,
-              address: geoRes.formatted || matchedData.address,
+              address: geoRes.formatted || savedAddress,
               distanceKm: dist,
               isFixated: true
             };
@@ -433,7 +441,7 @@ const StorefrontPage = () => {
             await updateCustomerLocation(match.id, {
               lat: geoRes.lat,
               lng: geoRes.lng,
-              address: geoRes.formatted || matchedData.address
+              address: geoRes.formatted || savedAddress
             });
           }
         } catch (geoErr) {
@@ -627,12 +635,17 @@ const StorefrontPage = () => {
       setVerifiedCustomer(null);
       sessionStorage.removeItem('shop_storefront_customer');
       localStorage.removeItem(CUSTOMER_DRAFT_STORAGE_KEY);
+      localStorage.removeItem('shop_fixed_signup_location');
+      localStorage.removeItem('shop_checkout_location_lock');
       try {
         localStorage.removeItem(INTRO_SEEN_STORAGE_KEY);
       } catch {
         // Ignore storage removal errors on logout
       }
-      setCustomerForm({ name: '', email: '', contact: '', password: '', address: '' });
+      setLocationLock(null);
+      setLockTimeRemaining(null);
+      setCustomerLocation(null);
+      setCustomerForm({ name: '', email: '', phone: '', contact: '', password: '', address: '' });
       setIsProfileModalOpen(false);
       showToast('Signed out successfully.', 'success');
     } catch (error) {
@@ -648,7 +661,7 @@ const StorefrontPage = () => {
         if (explicitSignOutRef.current) {
           customerSyncRequestRef.current += 1;
           setVerifiedCustomer(null);
-          setCustomerForm({ name: '', email: '', contact: '', password: '', address: '' });
+          setCustomerForm({ name: '', email: '', phone: '', contact: '', password: '', address: '' });
           return;
         }
 
@@ -745,14 +758,14 @@ const StorefrontPage = () => {
   };
 
   // Trigger Checkout: Directly opens the checkout verification modal
-  // If a location lock exists from checkout in the last 20 minutes, it remains locked
+  // If a location lock exists from checkout in the last 5 minutes, it remains locked
   const handleProceedToCheckout = () => {
     if (cart.length === 0) {
       showToast("Your cart is empty!", "error");
       return;
     }
 
-    // Check if location is locked from a checkout in the last 20 mins
+    // Check if location is locked from a checkout in the last 5 mins
     try {
       const raw = localStorage.getItem('shop_checkout_location_lock');
       if (raw) {
@@ -771,6 +784,79 @@ const StorefrontPage = () => {
     setEnteredOtp(['', '', '', '', '', '']);
     setIsCartOpen(false);
     setIsOtpModalOpen(true);
+  };
+
+  // Resolve and strictly enforce delivery radius for the entered checkout address
+  const resolveAndVerifyDeliveryLocation = async () => {
+    const trimmedAddress = String(customerForm.address || '').trim();
+    if (!trimmedAddress) {
+      showToast('Please enter a delivery address.', 'warning');
+      return null;
+    }
+
+    const shopLat = Number(shopSettings?.lat);
+    const shopLng = Number(shopSettings?.lng);
+    const maxRadius = Number(shopSettings?.radiusKm) || DELIVERY_RADIUS_KM;
+
+    let lat = Number(customerLocation?.lat);
+    let lng = Number(customerLocation?.lng);
+    const locAddress = String(customerLocation?.address || '').trim();
+    const hasMatchingCoords =
+      Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      (isLocationLocked || !locAddress || locAddress === trimmedAddress);
+
+    if (!hasMatchingCoords) {
+      try {
+        setIsCheckingLocation(true);
+        const geoRes = await geocodeAddress(trimmedAddress);
+        lat = Number(geoRes?.lat);
+        lng = Number(geoRes?.lng);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+          showToast('Could not locate this delivery address on the map. Please pick a suggested address or drop a pin.', 'error');
+          return null;
+        }
+      } catch (err) {
+        showToast(err?.message || 'Could not verify delivery address on the map. Please select a suggested address or drop a pin.', 'error');
+        return null;
+      } finally {
+        setIsCheckingLocation(false);
+      }
+    }
+
+    if (Number.isFinite(shopLat) && Number.isFinite(shopLng)) {
+      const { allowed, distanceKm } = isWithinDeliveryArea(
+        lat,
+        lng,
+        { lat: shopLat, lng: shopLng },
+        maxRadius
+      );
+      const resolvedLoc = {
+        lat,
+        lng,
+        address: trimmedAddress,
+        distanceKm,
+        isFixated: true,
+      };
+      setCustomerLocation(resolvedLoc);
+
+      if (!allowed) {
+        showToast(
+          `🛑 Cannot deliver: address is ${distanceKm.toFixed(1)} km away (outside the ${maxRadius} km delivery zone).`,
+          'error'
+        );
+        return null;
+      }
+      return resolvedLoc;
+    }
+
+    return {
+      lat,
+      lng,
+      address: trimmedAddress,
+      distanceKm: 0,
+      isFixated: true,
+    };
   };
 
   const handleCloseOtpModal = () => {
@@ -796,22 +882,30 @@ const StorefrontPage = () => {
       return;
     }
 
-    // Geofence radius validation for delivery location
-    if (customerLocation?.lat && customerLocation?.lng && shopSettings?.lat && shopSettings?.lng) {
-      const maxRadius = shopSettings?.radiusKm || DELIVERY_RADIUS_KM;
-      const { allowed, distanceKm } = isWithinDeliveryArea(
-        customerLocation.lat,
-        customerLocation.lng,
-        { lat: shopSettings.lat, lng: shopSettings.lng },
-        maxRadius
+    const rawCheckoutMobile = extractMobileNumber(
+      customerForm.phone,
+      customerForm.contact,
+      verifiedCustomer?.phone,
+      verifiedCustomer?.contact
+    );
+    const normalizedCheckoutMobile = normalizeMobileInput(rawCheckoutMobile || customerForm.phone);
+    if (!normalizedCheckoutMobile) {
+      showToast(
+        auth.currentUser
+          ? 'Please add your mobile number in Profile before continuing checkout.'
+          : 'Please enter a valid 10-digit mobile number.',
+        'warning'
       );
-      if (!allowed) {
-        showToast(
-          `🛑 Cannot deliver: address is ${distanceKm.toFixed(1)} km away (outside the ${maxRadius} km delivery zone).`,
-          "error"
-        );
-        return;
+      if (auth.currentUser) {
+        setIsProfileModalOpen(true);
       }
+      return;
+    }
+
+    // Strictly resolve coordinates and enforce delivery radius before proceeding
+    const verifiedLoc = await resolveAndVerifyDeliveryLocation();
+    if (!verifiedLoc) {
+      return;
     }
 
     try {
@@ -863,6 +957,18 @@ const StorefrontPage = () => {
           }
           throw signInErr;
         }
+      }
+
+      try {
+        await setDoc(doc(db, 'customers', userCredential.user.uid), {
+          name: customerForm.name.trim(),
+          email: customerForm.email.trim(),
+          phone: normalizedCheckoutMobile,
+          contact: normalizedCheckoutMobile,
+          updatedAt: serverTimestamp(),
+        }, { merge: true });
+      } catch (saveErr) {
+        console.warn('Could not persist checkout mobile number:', saveErr);
       }
 
       if (userCredential.user.emailVerified) {
@@ -923,6 +1029,11 @@ const StorefrontPage = () => {
         return;
       }
 
+      const verifiedLoc = await resolveAndVerifyDeliveryLocation();
+      if (!verifiedLoc) {
+        return;
+      }
+
       setIsSubmittingOrder(true);
 
       const checkoutMobile = extractMobileNumber(customerForm.phone, customerForm.contact, verifiedCustomer?.phone, verifiedCustomer?.contact);
@@ -932,7 +1043,7 @@ const StorefrontPage = () => {
         phone: checkoutMobile,
         contact: checkoutMobile || customerForm.contact || customerForm.email,
         email: customerForm.email,
-        location: customerLocation || null
+        location: verifiedLoc
       };
 
       setVerifiedCustomer(normalizedCustomer);
@@ -941,13 +1052,13 @@ const StorefrontPage = () => {
       setIsSubmittingOrder(false);
 
       if (success) {
-        // Lock the delivery location for 20 minutes once checked out
-        const lockedUntil = Date.now() + 20 * 60 * 1000;
+        // Lock the delivery location for 5 minutes once checked out
+        const lockedUntil = Date.now() + 5 * 60 * 1000;
         const lockPayload = {
           address: normalizedCustomer.address,
-          lat: customerLocation?.lat ?? null,
-          lng: customerLocation?.lng ?? null,
-          distanceKm: customerLocation?.distanceKm ?? null,
+          lat: verifiedLoc.lat ?? null,
+          lng: verifiedLoc.lng ?? null,
+          distanceKm: verifiedLoc.distanceKm ?? null,
           lockedUntil,
         };
         try {
@@ -956,7 +1067,7 @@ const StorefrontPage = () => {
           console.warn('Could not save location lock:', e);
         }
         setLocationLock(lockPayload);
-        setLockTimeRemaining('20:00');
+        setLockTimeRemaining('05:00');
         setOtpStep(3);
       }
     } catch (err) {
@@ -1465,10 +1576,6 @@ const StorefrontPage = () => {
                   <strong>₹{cartSubtotal.toFixed(2)}</strong>
                 </div>
                 <div className="cost-row">
-                  <span>Estimated Tax (5%)</span>
-                  <span>₹{cartTax.toFixed(2)}</span>
-                </div>
-                <div className="cost-row">
                   <span>Delivery</span>
                   <span style={{ color: '#16a34a', fontWeight: 700 }}>FREE</span>
                 </div>
@@ -1571,15 +1678,27 @@ const StorefrontPage = () => {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Mobile Number</label>
+                  <label className="form-label" htmlFor="checkout-mobile-number">Mobile Number</label>
                   <input
+                    id="checkout-mobile-number"
                     type="tel"
+                    inputMode="tel"
+                    required
                     className="form-input"
-                    readOnly
-                    value={extractMobileNumber(customerForm.phone, customerForm.contact, verifiedCustomer?.phone, verifiedCustomer?.contact)}
-                    placeholder="Add your mobile number from Profile"
+                    readOnly={Boolean(auth.currentUser)}
+                    value={
+                      auth.currentUser
+                        ? extractMobileNumber(customerForm.phone, customerForm.contact, verifiedCustomer?.phone, verifiedCustomer?.contact)
+                        : (customerForm.phone || '')
+                    }
+                    onChange={(e) => {
+                      if (auth.currentUser) return;
+                      const val = e.target.value;
+                      setCustomerForm((prev) => ({ ...prev, phone: val, contact: val }));
+                    }}
+                    placeholder={auth.currentUser ? 'Add your mobile number from Profile' : 'Enter 10-digit mobile number'}
                   />
-                  {!extractMobileNumber(customerForm.phone, customerForm.contact, verifiedCustomer?.phone, verifiedCustomer?.contact) && (
+                  {auth.currentUser && !extractMobileNumber(customerForm.phone, customerForm.contact, verifiedCustomer?.phone, verifiedCustomer?.contact) && (
                     <button
                       type="button"
                       className="btn-modal-cancel"
@@ -1622,7 +1741,7 @@ const StorefrontPage = () => {
                   </div>
                 )}
 
-                {/* Delivery Address & Location Selection (Exclusively at Checkout with 20-min window) */}
+                {/* Delivery Address & Location Selection (Exclusively at Checkout with 5-min window) */}
                 <AddressForm
                   address={customerForm.address}
                   coords={customerLocation}
