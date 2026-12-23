@@ -138,7 +138,6 @@ const StorefrontPage = () => {
     clearCart,
     totalCartCount,
     cartSubtotal,
-    cartTax,
     cartTotal,
     timeLeft,
     formatTimeLeft,
@@ -163,6 +162,8 @@ const StorefrontPage = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('featured');
+  const [selectedWeightByGroup, setSelectedWeightByGroup] = useState({});
+  const [openWeightMenuByGroup, setOpenWeightMenuByGroup] = useState({});
   const [isSearchPopupOpen, setIsSearchPopupOpen] = useState(false);
 
   // Debounce search query updates (300ms) to prevent per-keystroke re-filtering overhead
@@ -743,6 +744,29 @@ const StorefrontPage = () => {
         return 0;
       });
   }, [products, selectedCategory, debouncedSearchQuery, sortBy]);
+
+  // Products with the same name and category are weight variants of one storefront item.
+  // Each variant retains its own Firestore document ID, price, and stock.
+  const groupedProducts = useMemo(() => {
+    const groups = new Map();
+
+    filteredProducts.forEach(product => {
+      const groupKey = `${String(product.name || '').trim().toLowerCase()}::${String(product.category || '').trim().toLowerCase()}`;
+      if (!groups.has(groupKey)) {
+        groups.set(groupKey, { key: groupKey, name: product.name, variants: [] });
+      }
+      groups.get(groupKey).variants.push(product);
+    });
+
+    return Array.from(groups.values()).map(group => ({
+      ...group,
+      variants: [...group.variants].sort((a, b) => {
+        const weightA = Number(a.weightGrams) || Number.parseFloat(String(a.weight || '').replace(/[^0-9.]/g, '')) || Number.MAX_SAFE_INTEGER;
+        const weightB = Number(b.weightGrams) || Number.parseFloat(String(b.weight || '').replace(/[^0-9.]/g, '')) || Number.MAX_SAFE_INTEGER;
+        return weightA - weightB;
+      })
+    }));
+  }, [filteredProducts]);
 
   // Scroll to Products Section
   const scrollToProducts = () => {
@@ -1429,7 +1453,12 @@ const StorefrontPage = () => {
 
           {/* Products Grid */}
           <div className="products-grid">
-            {filteredProducts.map(product => {
+            {groupedProducts.map(group => {
+              const selectedId = selectedWeightByGroup[group.key];
+              const selectedProduct = group.variants.find(variant => variant.id === selectedId);
+              const product = selectedProduct || group.variants.find(variant =>
+                Math.max(0, Number(variant.stock || 0) - Number(pendingReservations[variant.id] || 0)) > 0
+              ) || group.variants[0];
               const reservedStock = Number(pendingReservations[product.id] || 0);
               const stock = Math.max(0, (product.stock ?? 10) - reservedStock);
               const isOutOfStock = stock <= 0;
@@ -1454,6 +1483,60 @@ const StorefrontPage = () => {
                       <span className="product-rating">
                         ★ {product.rating || 4.8} <span style={{ color: 'var(--text-light)', fontSize: '0.75rem' }}>({product.reviewsCount || 100})</span>
                       </span>
+                    </div>
+
+                    <div className="product-weight-picker">
+                      <span>Choose weight</span>
+                      <button
+                        type="button"
+                        className="product-weight-select"
+                        aria-haspopup="listbox"
+                        aria-expanded={Boolean(openWeightMenuByGroup[group.key])}
+                        onClick={() => setOpenWeightMenuByGroup(previous => ({
+                          ...previous,
+                          [group.key]: !previous[group.key]
+                        }))}
+                      >
+                        {product.weight || (product.weightGrams ? `${product.weightGrams}g` : 'Choose weight')}
+                        <span aria-hidden="true"> ▾</span>
+                      </button>
+                      {openWeightMenuByGroup[group.key] && (
+                        <div className="product-weight-options" role="listbox" aria-label={`Weights for ${group.name}`}>
+                          {group.variants.map(variant => {
+                            const variantStock = Math.max(
+                              0,
+                              Number(variant.stock || 0) - Number(pendingReservations[variant.id] || 0)
+                            );
+                            const variantWeight = variant.weight || (
+                              variant.weightGrams ? `${variant.weightGrams}g` : 'Weight not set'
+                            );
+                            const isVariantOutOfStock = variantStock <= 0;
+                            return (
+                              <button
+                                type="button"
+                                role="option"
+                                aria-selected={variant.id === product.id}
+                                key={variant.id}
+                                disabled={isVariantOutOfStock}
+                                className={`product-weight-option${isVariantOutOfStock ? ' is-out-of-stock' : ''}`}
+                                onClick={() => {
+                                  setSelectedWeightByGroup(previous => ({
+                                    ...previous,
+                                    [group.key]: variant.id
+                                  }));
+                                  setOpenWeightMenuByGroup(previous => ({
+                                    ...previous,
+                                    [group.key]: false
+                                  }));
+                                }}
+                              >
+                                <span>{variantWeight}</span>
+                                {isVariantOutOfStock && <strong>OUT OF STOCK</strong>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
 
                     <div className="product-price-row">
