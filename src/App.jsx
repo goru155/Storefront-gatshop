@@ -761,9 +761,12 @@ const StorefrontPage = () => {
     return Array.from(groups.values()).map(group => ({
       ...group,
       variants: [...group.variants].sort((a, b) => {
-        const weightA = Number(a.weightGrams) || Number.parseFloat(String(a.weight || '').replace(/[^0-9.]/g, '')) || Number.MAX_SAFE_INTEGER;
-        const weightB = Number(b.weightGrams) || Number.parseFloat(String(b.weight || '').replace(/[^0-9.]/g, '')) || Number.MAX_SAFE_INTEGER;
-        return weightA - weightB;
+        const weightSortValue = item => {
+          const value = Number(item.weightValue) || Number(item.weightGrams) || Number.parseFloat(String(item.weight || '').replace(/[^0-9.]/g, '')) || Number.MAX_SAFE_INTEGER;
+          const unit = item.weightUnit || (/\bkg\b/i.test(String(item.weight || '')) ? 'kg' : /\bnos?\b/i.test(String(item.weight || '')) ? 'nos' : 'g');
+          return unit === 'kg' ? value * 1000 : unit === 'nos' ? value * 10000000 : value;
+        };
+        return weightSortValue(a) - weightSortValue(b);
       })
     }));
   }, [filteredProducts]);
@@ -1497,7 +1500,7 @@ const StorefrontPage = () => {
                           [group.key]: !previous[group.key]
                         }))}
                       >
-                        {product.weight || (product.weightGrams ? `${product.weightGrams}g` : 'Choose weight')}
+                        {product.weight || (product.weightValue ? `${product.weightValue} ${product.weightUnit || 'g'}` : product.weightGrams ? `${product.weightGrams} g` : 'Choose weight')}
                         <span aria-hidden="true"> ▾</span>
                       </button>
                       {openWeightMenuByGroup[group.key] && (
@@ -1508,7 +1511,8 @@ const StorefrontPage = () => {
                               Number(variant.stock || 0) - Number(pendingReservations[variant.id] || 0)
                             );
                             const variantWeight = variant.weight || (
-                              variant.weightGrams ? `${variant.weightGrams}g` : 'Weight not set'
+                              variant.weightValue ? `${variant.weightValue} ${variant.weightUnit || 'g'}` :
+                              variant.weightGrams ? `${variant.weightGrams} g` : 'Weight not set'
                             );
                             const isVariantOutOfStock = variantStock <= 0;
                             return (

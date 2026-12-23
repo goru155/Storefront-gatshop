@@ -124,12 +124,14 @@ export function CartProvider({ children }) {
                 isVisible: data.isVisible !== false, // defaults to true unless explicitly false in admin
                 rating: data.rating || 4.8,
                 reviewsCount: data.reviewsCount || 10,
-                weight: Number(data.weightGrams) > 0
-                  ? `${Number(data.weightGrams)}g`
-                  : (data.weight || '500gm'),
-                weightGrams: Number(data.weightGrams) > 0
-                  ? Number(data.weightGrams)
-                  : (Number.parseFloat(String(data.weight || '').replace(/[^0-9.]/g, '')) || null),
+                weight: data.weight || (Number(data.weightValue) > 0
+                  ? `${Number(data.weightValue)} ${data.weightUnit || 'g'}`
+                  : (Number(data.weightGrams) > 0 ? `${Number(data.weightGrams)} g` : '500gm')),
+                weightUnit: data.weightUnit || 'g',
+                weightValue: Number(data.weightValue) > 0
+                  ? Number(data.weightValue)
+                  : (Number(data.weightGrams) > 0 ? Number(data.weightGrams) : (Number.parseFloat(String(data.weight || '').replace(/[^0-9.]/g, '')) || null)),
+                weightGrams: Number(data.weightGrams) > 0 ? Number(data.weightGrams) : null,
                 image: data.image || getCategoryFallbackImage(category),
                 description: data.description || `${data.name || 'Product'} fresh in inventory.`
               };
