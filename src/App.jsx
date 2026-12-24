@@ -1468,7 +1468,7 @@ const StorefrontPage = () => {
               const isLowStock = stock > 0 && stock <= 5;
 
               return (
-                <div key={product.id} className="product-card">
+                <div key={product.id} className={`product-card${group.variants.length > 1 && openWeightMenuByGroup[group.key] ? ' product-card--weight-open' : ''}`}>
                   <span className={`product-badge-stock ${isOutOfStock ? 'out-of-stock' : isLowStock ? 'low-stock' : ''}`}>
                     {isOutOfStock ? 'Out of Stock' : isLowStock ? `Only ${stock} Left` : `In Stock (${stock})`}
                   </span>
@@ -1488,24 +1488,28 @@ const StorefrontPage = () => {
                       </span>
                     </div>
 
-                    <div className="product-weight-picker">
-                      <span>Choose weight</span>
-                      <button
-                        type="button"
-                        className="product-weight-select"
-                        aria-haspopup="listbox"
-                        aria-expanded={Boolean(openWeightMenuByGroup[group.key])}
-                        onClick={() => setOpenWeightMenuByGroup(previous => ({
-                          ...previous,
-                          [group.key]: !previous[group.key]
-                        }))}
-                      >
-                        {product.weight || (product.weightValue ? `${product.weightValue} ${product.weightUnit || 'g'}` : product.weightGrams ? `${product.weightGrams} g` : 'Choose weight')}
-                        <span aria-hidden="true"> ▾</span>
-                      </button>
-                      {openWeightMenuByGroup[group.key] && (
-                        <div className="product-weight-options" role="listbox" aria-label={`Weights for ${group.name}`}>
-                          {group.variants.map(variant => {
+                    {group.variants.length > 1 && (
+                      <div className="product-weight-picker">
+                        <span>Choose weight</span>
+                        <button
+                          type="button"
+                          className="product-weight-select"
+                          aria-haspopup="listbox"
+                          aria-expanded={Boolean(openWeightMenuByGroup[group.key])}
+                          onClick={event => {
+                            event.stopPropagation();
+                            setOpenWeightMenuByGroup(previous => ({
+                              ...previous,
+                              [group.key]: !previous[group.key]
+                            }));
+                          }}
+                        >
+                          {product.weight || (product.weightValue ? `${product.weightValue} ${product.weightUnit || 'g'}` : product.weightGrams ? `${product.weightGrams} g` : 'Choose weight')}
+                          <span aria-hidden="true"> ▾</span>
+                        </button>
+                        {openWeightMenuByGroup[group.key] && (
+                          <div className="product-weight-options" role="listbox" aria-label={`Weights for ${group.name}`} onClick={event => event.stopPropagation()}>
+                            {group.variants.map(variant => {
                             const variantStock = Math.max(
                               0,
                               Number(variant.stock || 0) - Number(pendingReservations[variant.id] || 0)
@@ -1538,10 +1542,11 @@ const StorefrontPage = () => {
                                 {isVariantOutOfStock && <strong>OUT OF STOCK</strong>}
                               </button>
                             );
-                          })}
-                        </div>
-                      )}
-                    </div>
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     <div className="product-price-row">
                       <span className="product-price">₹{Number(product.price).toFixed(2)}</span>
