@@ -25,6 +25,8 @@ const clearSessionMemory = () => {
 export function CartProvider({ children }) {
   // 1. Inventory State with Real-time synchronization from Firestore
   const [products, setProducts] = useState(INITIAL_PRODUCTS);
+  const [allInventoryProducts, setAllInventoryProducts] = useState(INITIAL_PRODUCTS);
+  const [categoryVisibility, setCategoryVisibility] = useState({});
   const [pendingReservations, setPendingReservations] = useState({});
   const [adminCategories, setAdminCategories] = useState([]);
   const [isDbConnected, setIsDbConnected] = useState(false);
@@ -94,6 +96,15 @@ export function CartProvider({ children }) {
     }, 4000);
   }, []);
 
+  // Category visibility is controlled by the admin categories collection.
+  // Missing visibility settings default to visible for backward compatibility.
+  useEffect(() => {
+    setProducts(allInventoryProducts.filter(product => {
+      const key = String(product.category || "General").trim().toLowerCase();
+      return categoryVisibility[key] !== false;
+    }));
+  }, [allInventoryProducts, categoryVisibility]);
+
   const getAvailableProductStock = useCallback((productId) => {
     const product = products.find(item => item.id === productId);
     const baseStock = Number(product?.stock ?? 0);
@@ -138,23 +149,33 @@ export function CartProvider({ children }) {
             })
             .filter(p => p.isVisible !== false); // Correlate with Admin Show/Hide Toggle
 
-          setProducts(remoteProducts);
+          setAllInventoryProducts(remoteProducts);
           setIsDbConnected(true);
         } else {
-          setProducts(INITIAL_PRODUCTS);
+          setAllInventoryProducts(INITIAL_PRODUCTS);
         }
       }, (err) => {
-        setProducts(INITIAL_PRODUCTS);
+        setAllInventoryProducts(INITIAL_PRODUCTS);
       });
 
       // Listen to Firestore categories collection (from Admin category manager)
       const catsRef = collection(db, 'categories');
       unsubscribeCats = onSnapshot(catsRef, (snapshot) => {
-        if (!snapshot.empty) {
-          const cats = snapshot.docs.map(docSnap => docSnap.data().name).filter(Boolean);
-          setAdminCategories(cats);
-        }
-      }, (err) => {});
+        const visibility = {};
+        const visibleCategories = [];
+        snapshot.docs.forEach(docSnap => {
+          const data = docSnap.data() || {};
+          const name = String(data.name || "").trim();
+          if (!name) return;
+          const key = name.toLowerCase();
+          visibility[key] = data.isVisible !== false;
+          if (data.isVisible !== false) visibleCategories.push(name);
+        });
+        setCategoryVisibility(visibility);
+        setAdminCategories(visibleCategories);
+      }, (err) => {
+        console.warn('Could not read category visibility settings:', err);
+      });
 
       // Listen to Firestore shop settings (Admin manual location setup)
       const shopDocRef = doc(db, 'settings', 'shop');
@@ -177,7 +198,7 @@ export function CartProvider({ children }) {
         console.warn('Could not read remote shop location settings:', err);
       });
     } catch (e) {
-      setProducts(INITIAL_PRODUCTS);
+      setAllInventoryProducts(INITIAL_PRODUCTS);
     }
 
     return () => {
