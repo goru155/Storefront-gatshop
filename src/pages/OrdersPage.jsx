@@ -722,21 +722,7 @@ export default function OrdersPage() {
                 </button>
 
                 {isNotifHovered && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      top: 'calc(100% + 8px)',
-                      right: 0,
-                      width: '320px',
-                      background: '#ffffff',
-                      border: '1px solid #e2e8ec',
-                      borderTop: '3px solid #e8a020',
-                      borderRadius: '12px',
-                      boxShadow: '0 14px 34px rgba(21,41,50,0.18)',
-                      zIndex: 90,
-                      overflow: 'hidden',
-                    }}
-                  >
+                  <div className="orders-notif-dropdown">
                     <div style={{ padding: '10px 14px', background: '#f5f5f5', borderBottom: '1px solid #e2e8ec', fontWeight: 700, fontSize: '0.85rem', display: 'flex', justifyContent: 'space-between' }}>
                       <span>Pending Orders</span>
                       <span style={{ color: '#e8a020' }}>{pendingNotifOrders.length}</span>
@@ -999,9 +985,9 @@ export default function OrdersPage() {
                   <div style={{ fontWeight: 700, marginBottom: '0.5rem' }}>Order Items</div>
                   <div style={{ border: '1px solid #e2e8f0', borderRadius: '12px', overflow: 'hidden' }}>
                     {selectedOrder.items?.map(item => (
-                      <div key={`${selectedOrder.orderId}-${item.productId}`} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', padding: '0.9rem 1rem', borderBottom: '1px solid #edf2f7' }}>
-                        <div>
-                          <div style={{ fontWeight: 700 }}>{item.name}</div>
+                      <div key={`${selectedOrder.orderId}-${item.productId}`} className="orders-item-row">
+                        <div style={{ minWidth: 0, flex: '1 1 160px' }}>
+                          <div style={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{item.name}</div>
                           <div style={{ color: '#64748b', fontSize: '0.8rem' }}>{item.quantity} x ₹{Number(item.unitPrice || 0).toFixed(2)}</div>
                         </div>
                         <div style={{ fontWeight: 700 }}>₹{Number(item.itemTotal || 0).toFixed(2)}</div>
@@ -1047,23 +1033,14 @@ export default function OrdersPage() {
             display: 'grid',
             placeItems: 'center',
             zIndex: 9999,
-            padding: '1.5rem'
+            padding: '1rem',
+            overflowY: 'auto'
           }}
           onClick={(e) => {
             if (e.target === e.currentTarget) setIsLocationModalOpen(false);
           }}
         >
-          <div
-            style={{
-              background: '#fff',
-              borderRadius: '20px',
-              maxWidth: '520px',
-              width: '100%',
-              padding: '2rem',
-              boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)',
-              position: 'relative'
-            }}
-          >
+          <div className="orders-location-modal">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.2rem' }}>
               <div>
                 <div style={{ fontSize: '0.78rem', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#e8a020', fontWeight: 800 }}>
@@ -1128,7 +1105,7 @@ export default function OrdersPage() {
                 </button>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.8rem', marginBottom: '1rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0.8rem', marginBottom: '1rem' }}>
                 <div>
                   <label style={{ display: 'block', fontWeight: 700, fontSize: '0.85rem', marginBottom: '0.35rem', color: '#334155' }}>
                     Shop Latitude
@@ -1252,7 +1229,7 @@ export default function OrdersPage() {
                 </div>
               )}
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   onClick={() => setIsLocationModalOpen(false)}

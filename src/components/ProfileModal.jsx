@@ -65,12 +65,12 @@ export default function ProfileModal({
         <div style={{ display: 'grid', gap: '0.75rem', marginBottom: '1.5rem' }}>
           <div className="detail-box" style={{ padding: '0.75rem 0.9rem', borderRadius: '10px', background: 'var(--bg-mist, #f8fafc)' }}>
             <h4 style={{ margin: '0 0 0.25rem', fontSize: '0.7rem', color: 'var(--text-muted, #64748b)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Name</h4>
-            <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>{displayName}</div>
+            <div style={{ fontWeight: 700, fontSize: '0.95rem', overflowWrap: 'anywhere' }}>{displayName}</div>
           </div>
 
           <div className="detail-box" style={{ padding: '0.75rem 0.9rem', borderRadius: '10px', background: 'var(--bg-mist, #f8fafc)' }}>
             <h4 style={{ margin: '0 0 0.25rem', fontSize: '0.7rem', color: 'var(--text-muted, #64748b)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Email</h4>
-            <div style={{ fontSize: '0.92rem' }}>{displayEmail}</div>
+            <div style={{ fontSize: '0.92rem', overflowWrap: 'anywhere' }}>{displayEmail}</div>
           </div>
 
           <div className="detail-box" style={{ padding: '0.75rem 0.9rem', borderRadius: '10px', background: 'var(--bg-mist, #f8fafc)' }}>

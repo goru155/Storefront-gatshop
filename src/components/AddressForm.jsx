@@ -360,6 +360,8 @@ export default function AddressForm({
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '0.35rem',
             marginBottom: '0.35rem',
           }}
         >
