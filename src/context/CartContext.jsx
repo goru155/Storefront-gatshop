@@ -143,7 +143,12 @@ export function CartProvider({ children }) {
                   ? Number(data.weightValue)
                   : (Number(data.weightGrams) > 0 ? Number(data.weightGrams) : (Number.parseFloat(String(data.weight || '').replace(/[^0-9.]/g, '')) || null)),
                 weightGrams: Number(data.weightGrams) > 0 ? Number(data.weightGrams) : null,
-                image: data.image || getCategoryFallbackImage(category),
+                image: data.image_url || data.image || getCategoryFallbackImage(category),
+                imageFallback: getCategoryFallbackImage(category),
+                imageSource: data.image_source || '',
+                imageAttribution: data.image_attribution || '',
+                imageLicense: data.image_license || '',
+                imageIsGeneric: Boolean(data.image_is_generic || data.image_source === 'generic_search'),
                 description: data.description || `${data.name || 'Product'} fresh in inventory.`
               };
             })

@@ -1474,7 +1474,18 @@ const StorefrontPage = () => {
                   </span>
 
                   <div className="product-image-container">
-                    <img src={product.image} alt={product.name} className="product-img" />
+                    <img
+                      src={product.image}
+                      alt={product.name}
+                      loading="lazy"
+                      className={`product-img${product.imageIsGeneric ? ' product-img--generic' : ''}`}
+                      title={product.imageAttribution || undefined}
+                      onError={(e) => {
+                        if (e.currentTarget.dataset.fallbackApplied) return;
+                        e.currentTarget.dataset.fallbackApplied = '1';
+                        if (product.imageFallback) e.currentTarget.src = product.imageFallback;
+                      }}
+                    />
                   </div>
 
                   <div className="product-info">
@@ -1629,7 +1640,17 @@ const StorefrontPage = () => {
                 cart.map(item => (
                   <div key={item.id} className="cart-item-row">
                     <div className="cart-item-img-wrap">
-                      <img src={item.image} alt={item.name} className="cart-item-img" />
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        loading="lazy"
+                        className="cart-item-img"
+                        onError={(e) => {
+                          if (e.currentTarget.dataset.fallbackApplied) return;
+                          e.currentTarget.dataset.fallbackApplied = '1';
+                          if (item.imageFallback) e.currentTarget.src = item.imageFallback;
+                        }}
+                      />
                     </div>
 
                     <div className="cart-item-details">
