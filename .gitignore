@@ -12,7 +12,7 @@ dist-ssr/
 .env
 .env.*
 !.env.example
-!.env.production.example
+.env.production.example
 public/env.js
 
 # Logs
